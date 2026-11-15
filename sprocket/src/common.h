@@ -238,6 +238,8 @@ constexpr int RACERS = 8;
 constexpr int LAPS = 3;
 
 enum Item : u8 { IT_NONE, IT_NITRO, IT_NITRO3, IT_BOMB, IT_ROCKET, IT_OIL, IT_FAKE, IT_SHIELD, IT_EMP, IT_MAGNET, IT_COUNT };
+enum Pop : u8 { POP_NONE, POP_GOT_ITEM, POP_LOST_ITEM, POP_GOT_BOLTS, POP_LOST_BOLTS };
+constexpr f32 POP_TIME = 1.6f;
 const char* item_name(int item);
 
 struct Character {
@@ -283,6 +285,9 @@ struct Racer {
     f32  stun = 0;             // EMP: sluggish
     f32  magnet = 0;           // pulled toward `magnet_target`
     int  magnet_target = -1;
+    u8   pop = 0;              // a word over the kart for a moment: POP_* (what a magnet took, or lost)
+    u8   pop_n = 0;            // the item, or how many bolts
+    f32  pop_t = 0;
     f32  fall = 0;             // > 0: falling or sinking, then rescued
     u8   fall_kind = 0;        // S_PIT or S_WATER
     f32  rescue = 0;           // > 0: being lowered back onto the track

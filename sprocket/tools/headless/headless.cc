@@ -98,7 +98,30 @@ int main(int argc, char** argv) {
         const f32 dt = 1.0f / 60.0f;
         int last_lap[RACERS] = {};
         f32 lap_start[RACERS] = {};
+        // MAGNET=<seconds>: at that time the player fires a magnet at whoever is a place ahead
+        // (MAGNET_ITEM=<n> puts item n in that kart's hands first); the gap is printed as it closes
+        f32 magnet_at = getenv("MAGNET") ? (f32)atof(getenv("MAGNET")) : -1.0f;
+        int magnet_on = -1;
+        bool magnet_done = false;
         for (f32 t = 0; t < seconds; t += dt) {
+            if (magnet_at >= 0 && t >= magnet_at && !magnet_done) {
+                magnet_done = true;
+                Racer& me = r.racers[r.player];
+                for (int i = 0; i < RACERS; ++i) if (r.racers[i].place == me.place - 1) magnet_on = i;
+                if (magnet_on >= 0) {
+                    if (getenv("MAGNET_ITEM")) { r.racers[magnet_on].item = (u8)atoi(getenv("MAGNET_ITEM")); r.racers[magnet_on].item_uses = 1; r.racers[magnet_on].roulette = 0; r.racers[magnet_on].item_wait = 30.0f; }
+                    if (getenv("MAGNET_BOLTS")) r.racers[magnet_on].bolts = atoi(getenv("MAGNET_BOLTS"));
+                    if (!getenv("MAGNET_OFF")) { /* with it: a control run, the same moment and no magnet */ me.item = IT_NONE; me.magnet = 4.0f; me.magnet_target = magnet_on; }
+                    int tg = magnet_on >= 0 ? magnet_on : 0;
+                    printf("magnet at %.2fs: place %d, target %s (item %d, %d bolts); mine: item %d, %d bolts\n", t, me.place + 1, k_chars[r.racers[tg].ch].name, r.racers[tg].item, r.racers[tg].bolts, me.item, me.bolts);
+                } else printf("magnet at %.2fs: nobody ahead\n", t);
+            }
+            if (magnet_at >= 0 && t >= magnet_at && t < magnet_at + 4.5f && ((int)(t * 60.0f + 0.5f) % 15) == 0) {
+                const Racer& me = r.racers[r.player];
+                printf("  t=%.2f place %d speed %.0f magnet %.2f item %d bolts %d pop %d/%d hits %d spin %.1f", t, me.place + 1, (double)length(me.vel), (double)me.magnet, me.item, me.bolts, me.pop, me.pop_n, me.stat_hits, (double)me.spin);
+                if (magnet_on >= 0) printf("  gap %.0f  target: speed %.0f item %d bolts %d pop %d", (double)length(r.racers[magnet_on].pos - me.pos), (double)length(r.racers[magnet_on].vel), r.racers[magnet_on].item, r.racers[magnet_on].bolts, r.racers[magnet_on].pop);
+                printf("\n");
+            }
             race_tick(r, Controls{}, dt);
             static int falls_seen[RACERS];
             for (int i = 0; i < RACERS; ++i) {

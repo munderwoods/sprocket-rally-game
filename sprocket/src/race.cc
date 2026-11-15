@@ -179,7 +179,10 @@ static void use_item(Race& r, Racer& k, int idx) {
     } break;
     case IT_MAGNET: {
         int target = k.place > 0 ? racer_at_place(r, k.place - 1) : -1;
-        if (target >= 0) { k.magnet = 2.5f; k.magnet_target = target; }
+        // it reels the kart in to whoever is one place ahead; out in front there is nobody to
+        // reel in to, and it is a short push instead of nothing
+        if (target >= 0) { k.magnet = 4.0f; k.magnet_target = target; }
+        else k.boost = mxf(k.boost, 0.8f);
         sfx(r, SFX_MAGNET, &k);
     } break;
     default: break;
@@ -299,7 +302,7 @@ static void ai_controls(Race& r, Racer& k, int idx, f32 dt) {
         case IT_EMP: go = k.item_wait < 0; break;
         case IT_MAGNET: {
             int t = k.place > 0 ? racer_at_place(r, k.place - 1) : -1;
-            go = t >= 0 && k.item_wait < 0 && length_sq(r.racers[t].pos - k.pos) < 200.0f * 200.0f;
+            go = (t >= 0 && k.item_wait < 0 && length_sq(r.racers[t].pos - k.pos) < 200.0f * 200.0f) || (t < 0 && k.item_wait < -4.0f);
         } break;
         default: break;
         }
@@ -398,21 +401,48 @@ static void kart_tick(Race& r, Racer& k, int idx, f32 dt) {
     if (k.draft > 1.0f) top *= 1.07f; // a tow from the kart ahead
     if (!k.human) top *= (0.955f + 0.045f * 1.0f) - g_tune.easy_speed * e + g_tune.hard_speed * h; // normal's own figure, less easy's cut or plus hard's gain
     if (k.stun > 0) { top *= 0.55f; k.stun -= dt; }
+    if (k.pop_t > 0) k.pop_t -= dt;
+    bool reeling = false;
     if (k.magnet > 0) {
+        // The magnet: the kart is reeled in to the one a place ahead, faster than a nitro
+        // carries it (a third over its top speed), and that kart is held back a little by the same line. On reaching it
+        // the magnet takes what it holds: its item, or two of its bolts if it has none. A
+        // word over each kart says what changed hands, and the taker is thrown on past.
         k.magnet -= dt;
-        top *= 1.25f;
+        top *= 1.35f;
+        reeling = true;
         if (k.magnet_target >= 0) {
             Racer& t = r.racers[k.magnet_target];
             vec2 d = t.pos - k.pos;
             f32 dist = length(d);
-            if (dist > 1.0f) k.vel += d * (160.0f * dt / dist);
-            if (dist < 11.0f) { // latched: take their item if our hands are free
-                if (k.item == IT_NONE && t.item != IT_NONE && t.roulette <= 0) { k.item = t.item; k.item_uses = t.item_uses; t.item = IT_NONE; t.item_uses = 0; sfx(r, SFX_ITEM_GET, &k); }
+            // The pull goes into the speeds this tick is working with (forward and sideways:
+            // the velocity itself is rebuilt from them below, which is why the magnet used to
+            // do next to nothing). It is always a shove along the road the kart is driving,
+            // whatever the throttle; only close in does it also draw the kart sideways to its
+            // mark, since a straight line to a kart round the next corner crosses the grass.
+            if (vf < top) vf += 220.0f * dt;
+            if (dist > 1.0f && dist < 70.0f) vl += dot(d, rt) * (260.0f * dt / dist);
+            if (dist > 24.0f && t.fall <= 0) t.vel -= d * (50.0f * dt / dist);
+            if (r.rng.chance(0.5f)) spawn_part(r, k.pos + d * r.rng.range(0.1f, 0.9f), 6, vec2{r.rng.range(-12.0f, 12.0f), r.rng.range(-12.0f, 12.0f)}, 30.0f, 0.25f, rgb(140, 220, 255), 1, false);
+            if (dist < 16.0f) {
+                if (k.item == IT_NONE && t.item != IT_NONE && t.roulette <= 0 && t.shield <= 0) {
+                    k.item = t.item; k.item_uses = t.item_uses; t.item = IT_NONE; t.item_uses = 0;
+                    k.pop = POP_GOT_ITEM; t.pop = POP_LOST_ITEM; k.pop_n = t.pop_n = k.item; k.pop_t = t.pop_t = POP_TIME;
+                    sfx(r, SFX_ITEM_GET, &k);
+                } else if (t.bolts > 0 && t.shield <= 0) {
+                    int take = t.bolts < 2 ? t.bolts : 2;
+                    t.bolts -= take;
+                    k.bolts = k.bolts + take > 10 ? 10 : k.bolts + take;
+                    k.pop = POP_GOT_BOLTS; t.pop = POP_LOST_BOLTS; k.pop_n = t.pop_n = (u8)take; k.pop_t = t.pop_t = POP_TIME;
+                    sfx(r, SFX_ITEM_GET, &k);
+                }
+                k.boost = mxf(k.boost, 0.5f);
                 k.magnet = 0;
             }
         }
     }
     f32 accel = g_tune.accel * ch.accel * (k.human ? 1.0f : 1.0f - g_tune.easy_accel * e + g_tune.hard_accel * h); // hard rivals pick up speed sooner out of corners and after a hit
+    if (reeling) accel *= 2.5f;
     if (k.boost > 0) { top *= 1.38f; accel *= 3.0f; k.boost -= dt; }
 
     // engine

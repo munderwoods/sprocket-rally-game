@@ -5,6 +5,7 @@
 // layers scroll with the camera's turn. Sprites are projected by the same camera, sorted
 // back to front and scaled with nearest sampling, as the SNES's scaled sprite sets were.
 #include "common.h"
+#include <stdio.h>
 
 namespace sr {
 
@@ -708,6 +709,34 @@ static void draw_world_impl(Frame& f, const Race& r) {
             if (kart.shield > 0 && (kart.shield > 1.5f || (tick & 2)))
                 draw_ring(f, d.sx, d.sy - lift - 10.0f * s, 15.0f * s, (tick & 4) ? rgb(140, 255, 230) : rgb(255, 255, 255));
             if (kart.stun > 0 && (tick & 2)) draw_ring(f, d.sx, d.sy - lift - 10.0f * s, 12.0f * s, rgb(120, 232, 255));
+            if (kart.magnet > 0) draw_ring(f, d.sx, d.sy - lift - 10.0f * s, (10.0f + (f32)(tick & 7)) * s, rgb(140, 220, 255));
+            if (kart.magnet > 0 && kart.magnet_target >= 0) {
+                // the magnet's line to the kart it is reeling in to: a jagged spark between the two
+                Proj to = project(f, cam, s_view_angle, r.racers[kart.magnet_target].pos);
+                if (to.ok) {
+                    f32 x0 = d.sx, y0 = d.sy - lift - 9.0f * s, x1 = to.sx, y1 = to.sy - 9.0f * to.scale;
+                    f32 span = kv::fabs(x1 - x0) > kv::fabs(y1 - y0) ? kv::fabs(x1 - x0) : kv::fabs(y1 - y0);
+                    int steps = (int)span + 1;
+                    if (steps > 600) steps = 600;
+                    for (int q = 0; q <= steps; ++q) {
+                        f32 u = (f32)q / (f32)steps;
+                        int jag = (int)((hash2(q / 4, (i32)(tick >> 1)) & 3)) - 1; // it crackles
+                        u32 col = ((q + (int)tick) & 4) ? rgb(255, 255, 255) : rgb(120, 208, 255);
+                        int lx = (int)(x0 + (x1 - x0) * u), ly = (int)(y0 + (y1 - y0) * u) + jag;
+                        put(f, lx, ly, col);
+                        if (u < 0.5f) put(f, lx, ly + 1, col); // thicker at the near end
+                    }
+                }
+            }
+            if (kart.pop_t > 0 && kart.pop != POP_NONE) {
+                // what a magnet just took or lost, rising off the kart
+                char word[24];
+                bool got = kart.pop == POP_GOT_ITEM || kart.pop == POP_GOT_BOLTS;
+                if (kart.pop == POP_GOT_ITEM || kart.pop == POP_LOST_ITEM) snprintf(word, sizeof word, "%c%s", got ? '+' : '-', item_name(kart.pop_n));
+                else snprintf(word, sizeof word, "%c%d BOLT%s", got ? '+' : '-', (int)kart.pop_n, kart.pop_n == 1 ? "" : "S");
+                f32 rise = (POP_TIME - kart.pop_t) * 10.0f;
+                draw_text_c(f, (int)d.sx, (int)(d.sy - lift - 24.0f * s - rise), word, got ? rgb(120, 255, 140) : rgb(255, 104, 88), 1);
+            }
         } break;
         }
     }
