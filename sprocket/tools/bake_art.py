@@ -1881,6 +1881,12 @@ BOXES = [
 # there is air between the legs. Its faces are closed with its darkest color, which reads as
 # the shadow under the package.
 BOX_SOLID = ("chip",)
+# A toaster's levers, knob and feet stand out from its body, and a box as big as all of them
+# has a wide empty margin round every face. Such a box is drawn at its body instead: the
+# size is taken from where the model, seen from above, is mostly there, the levers and the
+# rest are simply part of the picture on each face, and the dark gap under the body between
+# its feet is closed as a shadow.
+BOX_BODY = ("toaster", "toaster_pop")
 
 def bake_box(name, builder, wpp=BOX_WPP, ss=3):
     model = builder()
@@ -1917,6 +1923,18 @@ def bake_box(name, builder, wpp=BOX_WPP, ss=3):
             if i < 4: r0 = max(0, int(math.floor(H - top*ppu))); r1 = H
             else: r0 = max(0, int(math.floor(H/2 - hx*ppu))); r1 = min(H, int(math.ceil(H/2 + hx*ppu)))
             region = im[r0:r1, c0:c1]
+            region[region == 0] = dark
+    if name in BOX_BODY:
+        lid = imgs[4] > 0
+        cols = np.nonzero(lid.mean(axis=0) > 0.5 * lid.mean(axis=0).max())[0]   # across: the model's y
+        rows = np.nonzero(lid.mean(axis=1) > 0.5 * lid.mean(axis=1).max())[0]   # down: the model's x
+        hy = min(hy, max(W/2 - cols.min(), cols.max() + 1 - W/2) / ppu)
+        hx = min(hx, max(H/2 - rows.min(), rows.max() + 1 - H/2) / ppu)
+        dark = min(range(2, len(pal)), key=lambda c: pal[c][0]*0.3 + pal[c][1]*0.59 + pal[c][2]*0.11)
+        for i, im in enumerate(imgs[:4]):
+            half = (hy if i in (0, 2) else hx) * ppu
+            c0 = max(0, int(math.floor(W/2 - half))); c1 = min(W, int(math.ceil(W/2 + half)))
+            region = im[H - int(0.3*top*ppu):H, c0:c1]   # the lowest third: under the body
             region[region == 0] = dark
     return {"name": "box_" + name, "w": W, "h": H, "angles": 5, "ax": W//2, "ay": H, "wpp": wpp, "imgs": imgs, "pal": pal,
             "dims": (hx, hy, top)}

@@ -495,7 +495,7 @@ static const Stamp kitchen_stamps[] = {
 static const Obj kitchen_objs[] = {
     {SPI_CEREAL, 748, 312, 0.6f, 24, 69, 0, 0},
     {SPI_TOASTER, 470, 292, 1.5708f, 30, 95, 0, 0},
-    {SPI_MUG, 700, 332, 2.4f, 26, 26, 0, 0},
+    {SPI_MUG, 676, 316, 2.4f, 26, 26, 0, 0}, // clear of the cereal box: it is a real box now, and a mug cannot stand in one
     {SPI_SYRUP, 252, 330, 1.0f, 18, 18, 0, 0},
     {SPI_JUICE, 222, 562, 0, 22, 22, 0, 0},
     {SPI_MILK, 566, 668, 0.3f, 24, 24, 0, 0},

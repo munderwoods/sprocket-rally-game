@@ -86,8 +86,8 @@ inline SetPieceImg k_sp_ghost_b;
 struct BoxArt { const SetPieceImg* img; float hx, hy, h; };
 inline const BoxArt k_box_cereal{&k_sp_box_cereal, 24.250f, 69.300f, 208.500f};
 inline const BoxArt k_box_milk{&k_sp_box_milk, 24.200f, 24.200f, 165.000f};
-inline const BoxArt k_box_toaster{&k_sp_box_toaster, 33.500f, 106.000f, 112.800f};
-inline const BoxArt k_box_toaster_pop{&k_sp_box_toaster_pop, 33.500f, 106.000f, 134.000f};
+inline const BoxArt k_box_toaster{&k_sp_box_toaster, 31.600f, 97.600f, 112.800f};
+inline const BoxArt k_box_toaster_pop{&k_sp_box_toaster_pop, 31.200f, 97.600f, 134.000f};
 inline const BoxArt k_box_heatsink{&k_sp_box_heatsink, 37.900f, 40.000f, 70.000f};
 inline const BoxArt k_box_chip{&k_sp_box_chip, 30.400f, 89.657f, 26.200f};
 
