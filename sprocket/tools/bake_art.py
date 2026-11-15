@@ -1875,6 +1875,12 @@ BOXES = [
     ("toaster", lambda: sp_toaster(False)), ("toaster_pop", lambda: sp_toaster(True)),
     ("heatsink", lambda: sp_heatsink()), ("chip", lambda: sp_chip()),
 ]
+# A box's faces stand at the outside of its model, so wherever the model does not reach that
+# far its picture has a hole, and the game, which draws only the wall a ray meets first,
+# shows the floor through it. A chip is mostly such holes: its body sits inside its legs, and
+# there is air between the legs. Its faces are closed with its darkest color, which reads as
+# the shadow under the package.
+BOX_SOLID = ("chip",)
 
 def bake_box(name, builder, wpp=BOX_WPP, ss=3):
     model = builder()
@@ -1889,6 +1895,29 @@ def bake_box(name, builder, wpp=BOX_WPP, ss=3):
         imgs.append(render(model, W, H, ppu, (W//2, H), k*math.pi/2, ss=ss, pitch=0.0, edge=None, ring=False))
     imgs.append(render(model, W, H, ppu, (W//2, H//2), 0.0, ss=ss, pitch=math.pi/2, edge=None, ring=False))
     pal, _ = model.palette()
+    # every face grows a texel into the empty space beside it: the coverage rule that keeps a
+    # sprite's edge crisp leaves a face a hair short of its box, which shows as a seam of floor
+    # down each corner and under the lid
+    for i, im in enumerate(imgs):
+        grown = im.copy()
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            src = np.roll(im, (dy, dx), axis=(0, 1))
+            if dy == 1: src[0, :] = 0
+            if dy == -1: src[-1, :] = 0
+            if dx == 1: src[:, 0] = 0
+            if dx == -1: src[:, -1] = 0
+            take = (grown == 0) & (src > 1)
+            grown[take] = src[take]
+        imgs[i] = grown
+    if name in BOX_SOLID:
+        dark = min(range(2, len(pal)), key=lambda c: pal[c][0]*0.3 + pal[c][1]*0.59 + pal[c][2]*0.11)
+        for i, im in enumerate(imgs):
+            half = (hy if i in (0, 2, 4) else hx) * ppu
+            c0 = max(0, int(math.floor(W/2 - half))); c1 = min(W, int(math.ceil(W/2 + half)))
+            if i < 4: r0 = max(0, int(math.floor(H - top*ppu))); r1 = H
+            else: r0 = max(0, int(math.floor(H/2 - hx*ppu))); r1 = min(H, int(math.ceil(H/2 + hx*ppu)))
+            region = im[r0:r1, c0:c1]
+            region[region == 0] = dark
     return {"name": "box_" + name, "w": W, "h": H, "angles": 5, "ax": W//2, "ay": H, "wpp": wpp, "imgs": imgs, "pal": pal,
             "dims": (hx, hy, top)}
 
