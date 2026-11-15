@@ -1282,7 +1282,13 @@ static void pc_stubs(const PcChip& c, int side, int i0 = 0, int i1 = -1) {
     if (i1 < 0) i1 = pc_pins(c) - 1;
     for (int i = i0; i <= i1; ++i) { vec2 p = pc_pin(c, i, side), q = p + o * ((i & 1) ? 11.0f : 5.0f); pc_line(p, q); pc_via(q); }
 }
+// The chips also stand on the board as boxes (render.cc, draw_box): each one painted here is
+// noted, and track_build stands a chip's box on it, stretched to its length and width.
+static PcChip s_pc_chips[32];
+static int s_pc_chip_count = 0;
+
 static void pc_chip(const PcChip& c) {
+    if (s_pc_chip_count < 32) s_pc_chips[s_pc_chip_count++] = c;
     f32 hx = c.vert ? c.hs : c.hl, hy = c.vert ? c.hl : c.hs;
     pc_rect(c.cx - hx + 3, c.cy - hy + 3, c.cx + hx + 7, c.cy + hy + 6, C_DEC3, S_OFF); // its shadow on the board
     for (int side = -1; side <= 1; side += 2)
@@ -1420,6 +1426,7 @@ void track_build(Track& t, const TrackDef& def, Allocator* alloc) {
     t.theme = &k_themes[def.theme];
     const Theme& th = *t.theme;
     s_pcb_on = false;
+    s_pc_chip_count = 0;
     if (th.road == RS_PCB) { if (def.objs == pcb_objs) pcb_paint_board(); else pcb_paint_generic(def.seed + 77u); }
     t.color.alloc = t.surf.alloc = alloc;
     t.line.alloc = alloc; t.dist.alloc = alloc; t.hw.alloc = alloc; t.node_s.alloc = alloc;
@@ -1787,6 +1794,17 @@ void track_build(Track& t, const TrackDef& def, Allocator* alloc) {
         o.heading = def.objs[i].heading;
         o.z = def.objs[i].z;
         o.scale = def.objs[i].scale;
+        t.statics.push(o);
+    }
+    for (int i = 0; i < s_pc_chip_count; ++i) { // the board's chips, standing on their painted footprints
+        const PcChip& c = s_pc_chips[i];
+        SetBody o{};
+        o.img = SPI_CHIP;
+        o.pos = vec2{c.cx, c.cy};
+        o.heading = c.vert ? 3.14159265f : 1.5707963f; // the chip's length is its model's y
+        o.length = c.hl;                                // half its length
+        o.radius = c.hs + 6.0f;                         // half its width, legs and all
+        o.scale = mnf(1.3f, (c.hs + 6.0f) / 30.4f);     // which sets how tall it stands
         t.statics.push(o);
     }
     if (th.road == RS_SPACE) // with no walls, a line of beacons marks each edge

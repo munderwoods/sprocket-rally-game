@@ -1859,6 +1859,39 @@ SET_PIECES = [
     ("carriage", [sp_carriage], 0.45, 24, 3),
 ]
 
+# Boxes: the big square-sided objects are not pictures that turn to face the camera but boxes
+# standing on the map, each face a wall the game draws in perspective (render.cc, draw_box).
+# A box's art is its model seen square-on from each side and from above: five frames on one
+# canvas. Frames 0-3 are the faces whose outward normals are -x, -y, +x, +y (the model as
+# render() sees it at rel = 0, 90, 180, 270 degrees with no pitch), anchored bottom-middle;
+# frame 4 is the top, looking straight down (screen right = -y, up = +x), anchored at the
+# canvas's middle. The game needs the box's size too: half its length (x), half its width (y)
+# and its height, in world units, written into art.h beside the picture's name.
+BOX_WPP = 0.8   # world units a face texel: twice as fine as the decals painted on the boxes
+BOXES = [
+    # (the juice glass, the mug, the syrup and the capacitors are round, and the butter is a small
+    # block on a wide dish: those stay pictures)
+    ("cereal", lambda: sp_cereal()), ("milk", lambda: sp_milk()),
+    ("toaster", lambda: sp_toaster(False)), ("toaster_pop", lambda: sp_toaster(True)),
+    ("heatsink", lambda: sp_heatsink()), ("chip", lambda: sp_chip()),
+]
+
+def bake_box(name, builder, wpp=BOX_WPP, ss=3):
+    model = builder()
+    P, _ = model.arrays(None)
+    pts = P.reshape(-1, 3)
+    hx = float(np.abs(pts[:, 0]).max()); hy = float(np.abs(pts[:, 1]).max()); top = float(pts[:, 2].max())
+    ppu = 1.0 / wpp
+    W = int(math.ceil(2*max(hx, hy)*ppu / 2.0))*2 + 2
+    H = int(math.ceil(max(top, 2*hx)*ppu)) + 2
+    imgs = []
+    for k in range(4):
+        imgs.append(render(model, W, H, ppu, (W//2, H), k*math.pi/2, ss=ss, pitch=0.0, edge=None, ring=False))
+    imgs.append(render(model, W, H, ppu, (W//2, H//2), 0.0, ss=ss, pitch=math.pi/2, edge=None, ring=False))
+    pal, _ = model.palette()
+    return {"name": "box_" + name, "w": W, "h": H, "angles": 5, "ax": W//2, "ay": H, "wpp": wpp, "imgs": imgs, "pal": pal,
+            "dims": (hx, hy, top)}
+
 def bake_set_piece(name, builders, wpp, angles, ss):
     models = [b() for b in builders]
     ppu = 1.0 / wpp
@@ -3987,6 +4020,11 @@ def main():
         else:
             sets.append(sp)
         print(" %s %dx%d x%d (%.1fs)" % (name, sp["w"], sp["h"], sp["angles"], time.time() - t1))
+    boxes = []
+    for (name, builder) in BOXES:
+        t1 = time.time()
+        sp = bake_box(name, builder); sets.append(sp); boxes.append(sp)
+        print(" box %s %dx%d x5, %.1f x %.1f x %.1f (%.1fs)" % ((name, sp["w"], sp["h"]) + tuple(2*d if i < 2 else d for i, d in enumerate(sp["dims"])) + (time.time() - t1,)))
     for fn in PAINTED_SETS:   # painted single-view bodies (planets, pendulum)
         sp = fn(); sets.append(sp)
         print(" %s %dx%d (painted)" % (sp["name"], sp["w"], sp["h"]))
@@ -4068,6 +4106,11 @@ def main():
         f.write("inline PropImg k_portrait[CHAR_COUNT];\n\n")
         f.write("// ---- set pieces ----\n")
         for sp in sets: f.write("inline SetPieceImg k_sp_%s;\n" % sp["name"])
+        f.write("\n// ---- boxes: objects drawn as geometry. A box's picture (k_sp_box_*) is five frames: the\n"
+                "// faces looking out along -x, -y, +x, +y, each anchored bottom-middle, then the top seen from\n"
+                "// above (right = -y, up = +x) anchored at the middle. hx, hy: half its length and width; h: height.\n")
+        f.write("struct BoxArt { const SetPieceImg* img; float hx, hy, h; };\n")
+        for sp in boxes: f.write("inline const BoxArt k_%s{&k_sp_%s, %.3ff, %.3ff, %.3ff};\n" % ((sp["name"], sp["name"]) + sp["dims"]))
         f.write("\n// ---- props, FX and HUD icons ----\n")
         for name in props: f.write("inline PropImg k_%s;\n" % name)
         f.write("\n// What art_load() fills: each name in the file, and where it goes.\n")

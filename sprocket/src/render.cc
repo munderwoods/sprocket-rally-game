@@ -9,8 +9,19 @@
 
 namespace sr {
 
+// Depth, for the things drawn as geometry (the boxes: draw_box). Everything else is a flat
+// picture at one depth, drawn back to front; a box has walls at many depths, so it writes
+// how far away each of its pixels is, and a sprite drawn later leaves alone any pixel a
+// wall stands nearer than. s_zdepth is the depth of the sprite being drawn (0: no test,
+// which is everything outside the world's sprite pass).
+static f32 s_zbuf[400 * 224];
+static f32 s_zdepth = 0;
+
 static inline void put(Frame& f, int x, int y, u32 c) {
-    if ((unsigned)x < (unsigned)f.w && (unsigned)y < (unsigned)f.h) f.px[y * f.w + x] = c;
+    if ((unsigned)x < (unsigned)f.w && (unsigned)y < (unsigned)f.h) {
+        if (s_zdepth > 0 && s_zbuf[y * f.w + x] < s_zdepth) return;
+        f.px[y * f.w + x] = c;
+    }
 }
 
 void fill_rect(Frame& f, int x, int y, int w, int h, u32 c) {
@@ -78,6 +89,7 @@ static void blit(Frame& f, const u8* px, int w, int h, const u32* pal, f32 x0, f
             u8 v = row[sx];
             if (mesh && ((x + y) & 1)) continue; // every other pixel: see-through, the SNES way
             if (behind && s_road_mask[y * f.w + x]) continue;
+            if (s_zdepth > 0 && s_zbuf[y * f.w + x] < s_zdepth) continue; // a box's wall stands in front
             if (v) out[x] = dim == 1.0f ? pal[v] : shade(pal[v], dim);
         }
     }
@@ -465,6 +477,123 @@ static void draw_gate_post(Frame& f, f32 sx, f32 ground, f32 k) {
 }
 
 void draw_world(Frame& f, const Race& r) { draw_world_view(f, r, 0, 70, 40.0f); }
+// ---- boxes ------------------------------------------------------------------------------
+// A box standing on the map, drawn as what it is: for each screen column, the ray through
+// that column is cut against the box's footprint, which gives the wall it meets first and
+// how far off that is, and so how tall the wall stands in that column and which column of
+// the face's picture it shows. Where the camera is higher than the box, the lid is filled in
+// the same column from the near wall back to the far one. Near and far ends of a long box
+// are then different sizes, as they should be, and the box does not turn with the camera.
+//
+// pass 0 draws what is farther than the player's kart, and writes depth; pass 1, after the
+// sprites, draws what is nearer as a mesh of every other pixel, so a giant between the camera
+// and the kart towers without hiding the road.
+static const BoxArt* box_art(const Track& t, u8 img) {
+    switch (img) {
+    case SPI_CEREAL:   return &k_box_cereal;
+    case SPI_MILK:     return &k_box_milk;
+    case SPI_TOASTER:  return t.sp.aux > 0 ? &k_box_toaster_pop : &k_box_toaster;
+    case SPI_HEATSINK: return &k_box_heatsink;
+    case SPI_CHIP:     return &k_box_chip;
+    default:           return nullptr;
+    }
+}
+
+static void draw_box(Frame& f, vec2 cam, const BoxArt& art, const SetBody& b, int pass) {
+    const SetPieceImg& img = *art.img;
+    if (!img.px || img.angles < 5) return;
+    const f32 sc = b.scale > 0 ? b.scale : 1.0f;
+    // (a static may give its own half-length and half-width, as the board's chips do, each
+    // painted its own size: the faces stretch to fit)
+    const f32 hx = b.radius > 0 ? b.radius : art.hx * sc, hy = b.length > 0 ? b.length : art.hy * sc, top = art.h * sc, base = b.z;
+    const f32 texel = 1.0f / (img.world_per_px * sc);                    // picture pixels per world unit, upward
+    const f32 texel_x = art.hx / (img.world_per_px * hx), texel_y = art.hy / (img.world_per_px * hy); // and along each side
+    const vec2 fw{kv::cos(s_view_angle), kv::sin(s_view_angle)}, rt{-fw.y, fw.x};
+    const vec2 ex{kv::cos(b.heading), kv::sin(b.heading)}, ey{kv::sin(b.heading), -kv::cos(b.heading)}; // the model's x and y
+    const vec2 rel = cam - b.pos;
+    const f32 ox = dot(rel, ex), oy = dot(rel, ey);
+    // (a cheap reject: wholly behind the camera, or far off to one side)
+    {
+        f32 reach = kv::sqrt(hx * hx + hy * hy), depth = -dot(rel, fw), lat = -dot(rel, rt);
+        if (depth < -reach || depth > 1500.0f + reach) return;
+        if (kv::fabs(lat) - reach > (depth + reach) * ((f32)f.w * 0.5f / FOCAL) + 4.0f) return;
+    }
+    const f32 near = 3.0f, mesh_before = CAM_DIST + s_view_pull + 2.0f;
+    const f32 face_light[5] = {0.74f, 0.86f, 1.0f, 0.86f, 1.0f}; // the back, the sides, the front, and the lid
+    const int half_w = img.w / 2;
+    const usize frame_px = (usize)img.w * (usize)img.h;
+    const f32 over = s_cam_h - (base + top); // > 0: the camera looks down on the lid
+    for (int x = 0; x < f.w; ++x) {
+        const f32 m = ((f32)x + 0.5f - (f32)f.w * 0.5f) / FOCAL;
+        const f32 dx = fw.x + rt.x * m, dy = fw.y + rt.y * m; // the ray, a unit of depth long
+        const f32 lx = dx * ex.x + dy * ex.y, ly = dx * ey.x + dy * ey.y;
+        f32 t_in = -1e30f, t_out = 1e30f;
+        int face = -1;
+        if (kv::fabs(lx) < 1e-6f) { if (kv::fabs(ox) > hx) continue; }
+        else {
+            f32 a = (-hx - ox) / lx, c = (hx - ox) / lx;
+            f32 lo = a < c ? a : c, hi = a < c ? c : a;
+            if (lo > t_in) { t_in = lo; face = lx > 0 ? 0 : 2; }
+            if (hi < t_out) t_out = hi;
+        }
+        if (kv::fabs(ly) < 1e-6f) { if (kv::fabs(oy) > hy) continue; }
+        else {
+            f32 a = (-hy - oy) / ly, c = (hy - oy) / ly;
+            f32 lo = a < c ? a : c, hi = a < c ? c : a;
+            if (lo > t_in) { t_in = lo; face = ly > 0 ? 1 : 3; }
+            if (hi < t_out) t_out = hi;
+        }
+        if (t_in >= t_out || t_out < near) continue;
+        // the wall this column meets (none if the camera stands inside the footprint)
+        if (t_in >= near && face >= 0 && (t_in < mesh_before) == (pass == 1)) {
+            const f32 k = FOCAL / t_in;
+            const f32 px = ox + lx * t_in, py = oy + ly * t_in;
+            const f32 along = face == 0 ? -py : (face == 1 ? px : (face == 2 ? py : -px)); // rightward across the face, as its picture has it
+            const int col = half_w + (int)kv::floor(along * ((face & 1) ? texel_x : texel_y));
+            if (col >= 0 && col < img.w) {
+                const u8* tex = img.px + (usize)face * frame_px;
+                const f32 foot = (f32)s_horizon + (s_cam_h - base) * k;
+                int y0 = (int)kv::floor(foot - top * k), y1 = (int)kv::floor(foot);
+                if (y0 < 0) y0 = 0;
+                if (y1 >= f.h) y1 = f.h - 1;
+                for (int y = y0; y <= y1; ++y) {
+                    if (pass == 1 && ((x + y) & 1)) continue;
+                    const int idx = y * f.w + x;
+                    if (pass == 0 && s_zbuf[idx] <= t_in) continue;
+                    const int row = img.h - 1 - (int)((foot - ((f32)y + 0.5f)) / k * texel);
+                    if (row < 0 || row >= img.h) continue;
+                    const u8 v = tex[row * img.w + col];
+                    if (!v) continue;
+                    f.px[idx] = shade(img.pal[v], face_light[face]);
+                    if (pass == 0) s_zbuf[idx] = t_in;
+                }
+            }
+        }
+        // the lid, from the near wall back to the far one
+        if (over > 0.5f) {
+            const f32 d0 = t_in > near ? t_in : near;
+            const u8* tex = img.px + 4 * frame_px;
+            int y0 = (int)kv::ceil((f32)s_horizon + over * FOCAL / t_out - 0.5f), y1 = (int)kv::floor((f32)s_horizon + over * FOCAL / d0 - 0.5f);
+            if (y0 < 0) y0 = 0;
+            if (y1 >= f.h) y1 = f.h - 1;
+            for (int y = y0; y <= y1; ++y) {
+                const f32 depth = over * FOCAL / ((f32)y + 0.5f - (f32)s_horizon);
+                if ((depth < mesh_before) != (pass == 1)) continue;
+                if (pass == 1 && ((x + y) & 1)) continue;
+                const int idx = y * f.w + x;
+                if (pass == 0 && s_zbuf[idx] <= depth) continue;
+                const f32 px = ox + lx * depth, py = oy + ly * depth;
+                const int col = half_w + (int)kv::floor(-py * texel_y), row = img.h / 2 - 1 - (int)kv::floor(px * texel_x);
+                if (col < 0 || col >= img.w || row < 0 || row >= img.h) continue;
+                const u8 v = tex[row * img.w + col];
+                if (!v) continue;
+                f.px[idx] = img.pal[v];
+                if (pass == 0) s_zbuf[idx] = depth;
+            }
+        }
+    }
+}
+
 void draw_world_view(Frame& f, const Race& r, int view, int horizon, f32 cam_h) {
     bool other = view > 0 && view < r.humans;
     s_view_cam = other ? r.cams[view] : r.cam;
@@ -498,6 +627,7 @@ static void draw_world_impl(Frame& f, const Race& r) {
         if (t.sp.bodies[i].z > 20.0f) add(t.sp.bodies[i].pos, D_SHADOW, i); // flyers cast a shadow on the ground
     }
     for (int i = 0; i < t.sp.ncross; ++i) add(t.sp.cross[i], D_LIGHT, (u32)i);
+    bool any_box = false;
     for (u32 i = 0; i < t.statics.len; ++i) {
         // the start gate is real geometry, not a picture: a post at each side of the road and
         // the banner spanning between them, each sorted by its own depth
@@ -523,6 +653,7 @@ static void draw_world_impl(Frame& f, const Race& r) {
             }
             continue;
         }
+        if (box_art(t, t.statics[i].img)) { any_box = true; continue; } // geometry: drawn before and after the sprites, below
         add(t.statics[i].pos, D_STATIC, i);
     }
     for (u32 i = 0; i < t.bolts.len; ++i) if (t.bolts[i].respawn <= 0) add(t.bolts[i].pos, D_BOLT, i);
@@ -553,10 +684,18 @@ static void draw_world_impl(Frame& f, const Race& r) {
         for (int i = 0; i < t.sp.ncross; ++i)
             for (u32 b = 0; b < t.sp.bodies.len; ++b)
                 if (length_sq(t.sp.bodies[b].pos - t.sp.cross[i]) < 260.0f * 260.0f) train_near[i] = true;
+    // the boxes' far walls first, with their depths; then every sprite is tested against them
+    const bool boxes = any_box && f.w * f.h <= (int)(sizeof s_zbuf / sizeof s_zbuf[0]);
+    if (boxes) {
+        for (int i = 0; i < f.w * f.h; ++i) s_zbuf[i] = 1e30f;
+        for (u32 i = 0; i < t.statics.len; ++i)
+            if (const BoxArt* art = box_art(t, t.statics[i].img)) draw_box(f, cam, *art, t.statics[i], 0);
+    }
     for (int i = 0; i < n; ++i) {
         const Draw& d = list[i];
         f32 s = d.scale;
         f32 k = FOCAL / d.depth;
+        s_zdepth = boxes ? d.depth : 0.0f;
         switch (d.kind) {
         case D_PROP: {
             const Prop& p = t.props[d.index];
@@ -740,6 +879,10 @@ static void draw_world_impl(Frame& f, const Race& r) {
         } break;
         }
     }
+    s_zdepth = 0.0f;
+    if (boxes) // and what stands between the camera and the kart, over everything, as a mesh
+        for (u32 i = 0; i < t.statics.len; ++i)
+            if (const BoxArt* art = box_art(t, t.statics[i].img)) draw_box(f, cam, *art, t.statics[i], 1);
     if (r.emp_flash > 0) {
         f32 a = r.emp_flash / 0.45f;
         for (int i = 0; i < f.w * f.h; ++i) f.px[i] = blend(f.px[i], rgb(200, 240, 255), a * 0.7f);

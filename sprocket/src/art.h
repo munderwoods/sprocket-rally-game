@@ -63,6 +63,12 @@ inline SetPieceImg k_sp_asteroid;
 inline SetPieceImg k_sp_comet;
 inline SetPieceImg k_sp_satellite;
 inline SetPieceImg k_sp_carriage;
+inline SetPieceImg k_sp_box_cereal;
+inline SetPieceImg k_sp_box_milk;
+inline SetPieceImg k_sp_box_toaster;
+inline SetPieceImg k_sp_box_toaster_pop;
+inline SetPieceImg k_sp_box_heatsink;
+inline SetPieceImg k_sp_box_chip;
 inline SetPieceImg k_sp_sun;
 inline SetPieceImg k_sp_jupiter;
 inline SetPieceImg k_sp_saturn;
@@ -73,6 +79,17 @@ inline SetPieceImg k_sp_neptune;
 inline SetPieceImg k_sp_venus;
 inline SetPieceImg k_sp_ghost_a;
 inline SetPieceImg k_sp_ghost_b;
+
+// ---- boxes: objects drawn as geometry. A box's picture (k_sp_box_*) is five frames: the
+// faces looking out along -x, -y, +x, +y, each anchored bottom-middle, then the top seen from
+// above (right = -y, up = +x) anchored at the middle. hx, hy: half its length and width; h: height.
+struct BoxArt { const SetPieceImg* img; float hx, hy, h; };
+inline const BoxArt k_box_cereal{&k_sp_box_cereal, 24.250f, 69.300f, 208.500f};
+inline const BoxArt k_box_milk{&k_sp_box_milk, 24.200f, 24.200f, 165.000f};
+inline const BoxArt k_box_toaster{&k_sp_box_toaster, 33.500f, 106.000f, 112.800f};
+inline const BoxArt k_box_toaster_pop{&k_sp_box_toaster_pop, 33.500f, 106.000f, 134.000f};
+inline const BoxArt k_box_heatsink{&k_sp_box_heatsink, 37.900f, 40.000f, 70.000f};
+inline const BoxArt k_box_chip{&k_sp_box_chip, 30.400f, 89.657f, 26.200f};
 
 // ---- props, FX and HUD icons ----
 inline PropImg k_crystal0;
@@ -260,6 +277,12 @@ inline const ArtSlot k_art_slots[] = {
     {"sp_comet", 1, &k_sp_comet, 0},
     {"sp_satellite", 1, &k_sp_satellite, 0},
     {"sp_carriage", 1, &k_sp_carriage, 0},
+    {"sp_box_cereal", 1, &k_sp_box_cereal, 0},
+    {"sp_box_milk", 1, &k_sp_box_milk, 0},
+    {"sp_box_toaster", 1, &k_sp_box_toaster, 0},
+    {"sp_box_toaster_pop", 1, &k_sp_box_toaster_pop, 0},
+    {"sp_box_heatsink", 1, &k_sp_box_heatsink, 0},
+    {"sp_box_chip", 1, &k_sp_box_chip, 0},
     {"sp_sun", 1, &k_sp_sun, 0},
     {"sp_jupiter", 1, &k_sp_jupiter, 0},
     {"sp_saturn", 1, &k_sp_saturn, 0},
