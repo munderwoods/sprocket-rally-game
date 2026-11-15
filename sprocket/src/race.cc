@@ -427,7 +427,7 @@ static void kart_tick(Race& r, Racer& k, int idx, f32 dt) {
             if (dist < 16.0f) {
                 if (k.item == IT_NONE && t.item != IT_NONE && t.roulette <= 0 && t.shield <= 0) {
                     k.item = t.item; k.item_uses = t.item_uses; t.item = IT_NONE; t.item_uses = 0;
-                    k.pop = POP_GOT_ITEM; t.pop = POP_LOST_ITEM; k.pop_n = t.pop_n = k.item; k.pop_t = t.pop_t = POP_TIME;
+                    k.pop = POP_GOT_ITEM; t.pop = POP_LOST_ITEM; k.pop_n = t.pop_n = (u8)k.item; k.pop_t = t.pop_t = POP_TIME;
                     sfx(r, SFX_ITEM_GET, &k);
                 } else if (t.bolts > 0 && t.shield <= 0) {
                     int take = t.bolts < 2 ? t.bolts : 2;
