@@ -363,7 +363,7 @@ static void draw_shadow(Frame& f, f32 cx, f32 cy, f32 rw, f32 rh) {
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x) {
             f32 ex = ((f32)x + 0.5f - cx) / rw, ey = ((f32)y + 0.5f - cy) / rh;
-            if (ex * ex + ey * ey <= 1.0f && (unsigned)x < (unsigned)f.w && (unsigned)y < (unsigned)f.h) f.px[y * f.w + x] = shade(f.px[y * f.w + x], 0.55f);
+            if (ex * ex + ey * ey <= 1.0f && (unsigned)x < (unsigned)f.w && (unsigned)y < (unsigned)f.h && !(s_zdepth > 0 && s_zbuf[y * f.w + x] < s_zdepth)) f.px[y * f.w + x] = shade(f.px[y * f.w + x], 0.55f);
         }
 }
 
@@ -451,7 +451,7 @@ static void draw_gate_span(Frame& f, vec2 cam, const SetBody& g) {
         if (y1 >= f.h) y1 = f.h - 1;
         for (int y = y0; y <= y1; ++y) {
             u32 c = gate_plane_color(u, (ground - ((f32)y + 0.5f)) / k);
-            if (c) f.px[y * f.w + x] = c;
+            if (c && !(s_zdepth > 0 && s_zbuf[y * f.w + x] < depth)) f.px[y * f.w + x] = c; // (not through a box's wall)
         }
     }
 }
@@ -471,6 +471,7 @@ static void draw_gate_post(Frame& f, f32 sx, f32 ground, f32 k) {
         int x0 = (int)kv::floor(sx - hw), x1 = (int)kv::floor(sx + hw);
         for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < f.w; ++x) {
             f32 across = ((f32)x + 0.5f - sx) / hw; // -1 .. 1
+            if (s_zdepth > 0 && s_zbuf[y * f.w + x] < s_zdepth) continue; // a box's wall stands in front
             f.px[y * f.w + x] = lamp ? (across < 0.2f ? rgb(255, 250, 190) : rgb(255, 210, 90)) : gate_post_color(z, across < -0.3f ? 0 : (across > 0.45f ? 2 : 1));
         }
     }
