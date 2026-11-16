@@ -117,6 +117,32 @@ go blue, then orange, then purple; release for a mini-turbo (purple is the long 
     (the script's header describes it). The file is one blob laid out like a cartridge's
     sample data: a directory at its head, then every instrument's BRR blocks.
 
+## The SDL build (Raspberry Pi, or anything without a Vulkan 1.3 GPU)
+
+The engine's renderer needs Vulkan 1.3 with descriptor indexing, which a Raspberry Pi 4's
+GPU does not have. The game draws its own picture on the CPU, so there is a second, small
+host for it that needs none of that: `sprocket/sdlhost/sdl_main.cc` shows the framebuffer
+and plays the sound through SDL2, on a desktop or straight to the display with no desktop
+at all (KMS/DRM). It is the same game code; only the window, the CRT shaders and the
+developer panel are not in it.
+
+```bash
+sudo apt install g++ libsdl2-dev      # and the engine's source beside this folder (../korvid)
+tools/build-sdl.sh                    # -> build/sdl/sprocket-rally/ : the program and its assets
+build/sdl/sprocket-rally/sprocket-rally
+```
+
+It takes the whole screen; `SPROCKET_WINDOW=640x480` gives a window instead. Leave with Esc
+at the title, or Start and Select held together for a second. `SPROCKET_STRETCH=1` fills
+the screen's width (a 4:3 tube driven at 720x480), `SPROCKET_OVERSCAN=6` shrinks the
+picture six percent for a tube that hides its edges. `tools/240mp/` holds the launcher and
+settings file for a [240-MP](https://github.com/anthonycaccese/240-MP) Scripts menu.
+
+On a Pi 4 a four-player race takes about 3 ms of each 16.7 ms tick. Building a track takes
+about a second there, so a race starts after a short pause; the track list's minimaps are
+kept between runs (`minis.bin`, beside the settings) so that only the first launch of a
+build waits for them.
+
 ## Assets and hot reload
 
 The sprites and the samples are files, not code: `sprocket/assets/art.bin` (written by

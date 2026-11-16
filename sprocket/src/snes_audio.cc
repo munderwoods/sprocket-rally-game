@@ -20,7 +20,9 @@
 #include "audio_bank.h"
 #include "korvid/core/atomic.h"
 #include "korvid/core/log.h"
+#if !defined(SPROCKET_SDL)
 #include "korvid/platform_audio/audio.h"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1320,6 +1322,13 @@ static void init_tables() {
     static_assert(k_sfx_samples >> SMP_ENGINE & 1, "the engine sample must be resident");
 }
 
+#if defined(SPROCKET_SDL)
+// Without the engine's audio device: the SDL host opens its own (32 kHz, stereo, floats) and
+// asks for the sound a buffer at a time.
+void snd_sdl_start() { init_tables(); g_open = true; }
+void snd_sdl_fill(f32* out, u32 frames) { audio_callback(nullptr, out, frames); }
+int  snd_sdl_rate() { return RATE; }
+#else
 bool snd_start(Engine& engine) {
     init_tables();
     AudioDeviceDesc d;
@@ -1336,6 +1345,7 @@ void snd_stop(Engine& engine) {
     if (g_open) platform_audio_close(engine);
     g_open = false;
 }
+#endif
 
 void snd_music(int song) { push_cmd((CMD_MUSIC << 16) | (song < 0 ? 0xffffu : (u32)song)); }
 void snd_sfx(int id) { push_cmd((CMD_SFX << 16) | (u32)id); }

@@ -1,0 +1,10 @@
+# How 240-MP should present and run sprocket-rally.sh.
+name = Sprocket Rally
+# Takeover: it needs the display to itself, and the player comes back after.
+mode = takeover
+# On the main menu, beside the modules.
+favorite = yes
+confirm = no
+# SDL's KMSDRM backend does its own VT handling, as Moonlight's does: no tty of its own.
+tty = no
+wait = pgroup

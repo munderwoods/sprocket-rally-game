@@ -3,7 +3,14 @@
 // Presentation: the framebuffer (256x224, or 400x224 in 16:9) is uploaded once per tick to
 // one texture, drawn as one screen-space sprite letterboxed to the chosen aspect, through
 // the sprocket_crt shader (a selection of libretro CRT shaders, or plain sharp pixels).
+//
+// The game also builds without the engine's window and renderer (SPROCKET_SDL, built by
+// tools/build-sdl.sh with sdlhost/sdl_main.cc): the same tick, given the keys and pads by
+// that host, which shows the framebuffer and plays the sound through SDL2. That is the
+// build for machines whose GPU the engine's renderer cannot use (a Raspberry Pi 4).
+#if !defined(SPROCKET_SDL)
 #include "korvid/sprocket/module.h"
+#endif
 #include "common.h"
 #include "ui.h"
 #include "korvid/core/arena.h"
@@ -23,6 +30,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#if defined(SPROCKET_SDL)
+#include <unistd.h>
+#endif
 
 namespace kv {
 namespace {
@@ -108,6 +118,7 @@ struct Game {
     bool       fullscreen = false;
     bool       srgb = false;
     bool       started = false;
+    bool       quit = false;           // the SDL host's build: Esc at the title asks to leave
     u32        tick = 0;
     Handle     tex, mat, screen, backing;
     f32        last_params[8] = {};
@@ -518,10 +529,31 @@ i64 file_stamp(const char* path) {
     return (i64)st.st_mtime * 1000003 + (i64)st.st_size + 1;
 }
 
+#if defined(SPROCKET_SDL)
+// Where the assets are without the engine to ask: $SPROCKET_ASSETS, or assets/ beside the program.
+bool sdl_assets_dir(char* out, int cap) {
+    if (const char* env = getenv("SPROCKET_ASSETS")) { snprintf(out, (size_t)cap, "%s", env); return true; }
+    char exe[400];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0) return false;
+    exe[n] = 0;
+    char* slash = strrchr(exe, '/');
+    if (!slash) return false;
+    *slash = 0;
+    snprintf(out, (size_t)cap, "%s/assets", exe);
+    return true;
+}
+#endif
+
 // The sprites and the samples, from the program's cooked asset tree. False if either is missing.
 bool load_assets(Game& g) {
     char dir[400], err[700];
-    if (!platform_assets_dir(dir, sizeof dir)) { KV_ERROR("sprocket", "no asset tree: neither <exe>.assets nor assets/ beside the executable"); return false; }
+#if defined(SPROCKET_SDL)
+    const bool found = sdl_assets_dir(dir, sizeof dir);
+#else
+    const bool found = platform_assets_dir(dir, sizeof dir);
+#endif
+    if (!found) { KV_ERROR("sprocket", "no asset tree: neither <exe>.assets nor assets/ beside the executable"); return false; }
     snprintf(g.art_path, sizeof g.art_path, "%s/sprocket/art.bin", dir);
     snprintf(g.bank_path, sizeof g.bank_path, "%s/sprocket/samples.bin", dir);
     if (!art_load(g.art_path, err, sizeof err)) { KV_ERROR("sprocket", "%s", err); return false; }
@@ -687,6 +719,13 @@ void bind_label(char* out, bool pad, int code) {
     out[n] = 0;
 }
 
+#if defined(SPROCKET_SDL)
+// The tick as the SDL host runs it: the host has put this tick's key and button presses in
+// g.hit, g.hit_pad and g.hit_pads, and says how big the screen is.
+void sprocket_tick_sdl(Game& g, const Input* input, f32 dt, int screen_w, int screen_h) {
+    Keys k{input, &g};
+    ++g.tick;
+#else
 void sprocket_tick(TickContext& ctx) {
     Game& g = ctx.state_as<Game>();
     f32 dt = (f32)ctx.dt;
@@ -704,6 +743,7 @@ void sprocket_tick(TickContext& ctx) {
     for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) g.hit_pads[i] = 0;
     for (const KeyDown& e : ctx.received<KeyDown>()) if (!e.repeat && (u32)e.key < (u32)Key::Count) g.hit[(u32)e.key] = true;
     for (const PadButtonDown& e : ctx.received<PadButtonDown>()) { g.hit_pad |= 1u << (u32)e.button; if (e.pad < KV_MAX_GAMEPADS) g.hit_pads[e.pad] |= 1u << (u32)e.button; }
+#endif
     // the left stick also works the menus: a push past half way counts as one D-pad press
     if (input->sampled.pad()) {
         u8 now = 0; // any pad's stick
@@ -723,6 +763,7 @@ void sprocket_tick(TickContext& ctx) {
 
     if (!g.started) {
         g.started = true;
+#if !defined(SPROCKET_SDL)
         Sprite back;
         back.material = renderer_default_material(r);
         back.tint = color_rgba(0, 0, 0, 1);
@@ -736,6 +777,7 @@ void sprocket_tick(TickContext& ctx) {
         scr.layer = 1;
         scr.size = vec2{256, 224};
         g.screen = sprites.spawn(transform2_at(point2{0, 0}), scr);
+#endif
         records_load(g.rec, nullptr);
         // the settings from last time: picture options, bindings, and where the window goes
 #if defined(KV_DEV) && KV_DEV
@@ -746,13 +788,22 @@ void sprocket_tick(TickContext& ctx) {
         if (settings_load(g.set)) {
             g.wide = g.set.wide; g.crt = g.set.crt % CRT_MODES; g.split_rows = g.set.split_rows;
             snd_volume(volume_gain(g.set.volume));
+#if !defined(SPROCKET_SDL)
             if (window->native_handle() && (g.set.display != 0 || g.set.monitor != 0)) display_apply(window->native_handle(), g.set.display, g.set.monitor);
+#endif
         }
+#if !defined(SPROCKET_SDL)
         display_set_icon(window->native_handle());
+#endif
         // every track's minimap, for the track and cup screens, is built one a tick from
         // here on (below): building them all before the first frame held the window black
         // for over a second, and for most of a minute in an unoptimised build
         g.mini_next = 0;
+        // (or none at all, when this build has made them before: they are kept beside the settings)
+        if (hand_tracks() <= MINI_SLOTS && minis_load(&g.mini[0][0], g.mini_len, hand_tracks())) {
+            for (int i = 0; i < hand_tracks(); ++i) { g.mini_ok[i] = true; g.mini_seed[i] = 0; }
+            g.mini_next = hand_tracks();
+        }
         start_attract(g, g.fb.alloc);
         // testing: SPROCKET_TRACK=n races track n straight away (n = track count: random)
         if (const char* tr = getenv("SPROCKET_TRACK")) {
@@ -769,6 +820,7 @@ void sprocket_tick(TickContext& ctx) {
         // up while they build, and the track and cup screens show each as it arrives
         build_mini(g, g.mini_next, k_tracks[g.mini_next], 0, g.fb.alloc);
         ++g.mini_next;
+        if (g.mini_next == hand_tracks()) minis_save(&g.mini[0][0], g.mini_len, hand_tracks());
     }
     Allocator* a = g.fb.alloc;
 
@@ -859,7 +911,11 @@ void sprocket_tick(TickContext& ctx) {
         g.crt = (g.crt + CRT_MODES - 1) % CRT_MODES;
         set_osd(g, "", k_crt_names[g.crt]);
     }
+#if defined(SPROCKET_SDL)
+    g.native = nullptr; // the SDL host is always the whole screen
+#else
     g.native = window->native_handle();
+#endif
     if (free_key(Key::F11) && g.native) {
         g.set.display = g.set.display == 0 ? 2 : 0;
         display_apply(g.native, g.set.display, g.set.monitor);
@@ -888,7 +944,11 @@ void sprocket_tick(TickContext& ctx) {
         draw_world(f, g.race);
         draw_title_overlay(f, g.title_t);
         if (k.confirm()) { snd_sfx(SFX_MENU_OK); begin(g, State::Mode); }
+#if defined(SPROCKET_SDL)
+        else if (k.pressed(Key::Escape)) g.quit = true;
+#else
         else if (k.pressed(Key::Escape)) engine_request_quit(*ctx.engine);
+#endif
     } break;
     case State::Mode: {
         ListView v;
@@ -1283,7 +1343,9 @@ void sprocket_tick(TickContext& ctx) {
         }
     }
 
+#if !defined(SPROCKET_SDL)
     for (const ExitRequested& e : ctx.received<ExitRequested>()) { KV_UNUSED(e); engine_request_quit(*ctx.engine); }
+#endif
     if (g.osd > 0) {
         int w = text_width(g.osd_text) + 10;
         dim_rect(f, f.w / 2 - w / 2, f.h - 46, w, 13, 0.3f);
@@ -1292,16 +1354,23 @@ void sprocket_tick(TickContext& ctx) {
 
     // ---- the picture is drawn; the screen sprite is letterboxed to the chosen aspect here
     // (it is the simulation's entity), and the Frame cycle shows the picture (sprocket_present)
+#if defined(SPROCKET_SDL)
+    f32 ww = (f32)screen_w, wh = (f32)screen_h;
+#else
     f32 ww = (f32)window->width(), wh = (f32)window->height();
+#endif
     f32 aspect = g.wide ? 16.0f / 9.0f : 4.0f / 3.0f;
     f32 dw = ww, dh = ww / aspect;
     if (dh > wh) { dh = wh; dw = wh * aspect; }
     dw = kv::floor(dw); dh = kv::floor(dh);
+#if !defined(SPROCKET_SDL)
     if (Sprite* s = sprites.get<Sprite>(g.screen)) s->size = vec2{dw, dh};
+#endif
     g.show_w = dw; g.show_h = dh;
     g.frame_dirty = true;
 }
 
+#if !defined(SPROCKET_SDL)
 // Presentation, once per frame shown (the Frame cycle): the framebuffer the last tick drew
 // goes up to its texture if a tick has drawn since the last frame, and the CRT shader gets
 // its parameters when they change. Nothing of the simulation is touched here.
@@ -1400,5 +1469,33 @@ KV_MODULE_DEFINE(sprocket_module) = {
     .shutdown = sprocket_shutdown,
     .memory   = {.reserve = 1024 * 1024},
 };
+
+#else // SPROCKET_SDL: what the SDL host (sdlhost/sdl_main.cc, later in this same unit) drives the game through
+static Game s_sdl_game;
+
+Game* sdl_game_start() {
+    Game* g = &s_sdl_game;
+    Allocator* a = mem_general();
+    g->fb.alloc = a;
+    g->fb.resize_fill(FB_MAXW * FB_H, 0xff000000u);
+    g->fb2.alloc = a;
+    g->fb2.resize_fill(FB_MAXW * FB_H, 0xff000000u);
+    g->ghost_rec.alloc = g->ghost_best.alloc = a;
+    g->ghost_rec.resize_fill(60 * 300, GhostSample{});
+    g->ghost_best.resize_fill(60 * 300, GhostSample{});
+    g->crt = 0; // sharp pixels: there is no shader here, and the screen it is for is a real tube
+    if (!load_assets(*g)) return nullptr;
+    return g;
+}
+
+void sdl_game_stop(Game* g) {
+    race_free(g->race);
+    track_free(g->preview);
+    g->fb.free(); g->fb2.free();
+    g->ghost_rec.free(); g->ghost_best.free();
+}
+
+} // namespace
+#endif
 
 } // namespace kv

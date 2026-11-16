@@ -133,6 +133,9 @@ void draw_controls(Frame& f, u32 tick, const ControlsView& v);
 
 // ---- the window (zz_display.cc) -------------------------------------------------------------
 // `native` is the engine window's own handle. Modes: 0 window, 1 borderless, 2 fullscreen.
+// The hand-made tracks' minimaps (MINI x MINI each, one after another) and lengths, kept between runs of one build.
+bool minis_load(u8* pixels, int* lengths, int count);
+void minis_save(const u8* pixels, const int* lengths, int count);
 int  display_count(void* native);
 void display_apply(void* native, int mode, int monitor);
 void display_set_icon(void* native);

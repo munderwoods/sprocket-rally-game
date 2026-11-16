@@ -136,6 +136,47 @@ bool settings_save(const Settings& s) {
     return fclose(fp) == 0;
 }
 
+// ---- the track minimaps, kept from one run to the next ------------------------------------
+// A minimap comes from building its whole track, which a slow machine takes most of a second
+// over, eight times, before the track list is complete. They are the same every run of the
+// same build, so they are kept in minis.bin beside the settings, under a key that is this
+// build's own: a new build makes them once more.
+static u32 minis_key() {
+    u32 h = 2166136261u;
+    for (const char* p = __DATE__ " " __TIME__; *p; ++p) h = (h ^ (u8)*p) * 16777619u;
+    return h ^ (u32)(MINI * 131 + k_track_count);
+}
+static bool minis_path(char* out, int cap, bool make_dirs) {
+    if (!settings_path(out, cap, make_dirs)) return false;
+    char* slash = strrchr(out, '/');
+    if (!slash) return false;
+    snprintf(slash, (size_t)(cap - (int)(slash - out)), "/minis.bin");
+    return true;
+}
+bool minis_load(u8* pixels, int* lengths, int count) {
+    char path[512];
+    if (!minis_path(path, sizeof path, false)) return false;
+    FILE* fp = fopen(path, "rb");
+    if (!fp) return false;
+    u32 head[3] = {};
+    bool ok = fread(head, sizeof head, 1, fp) == 1 && head[0] == 0x4e4d5253u && head[1] == minis_key() && head[2] == (u32)count;
+    ok = ok && fread(lengths, sizeof(int), (size_t)count, fp) == (size_t)count;
+    ok = ok && fread(pixels, (size_t)(MINI * MINI), (size_t)count, fp) == (size_t)count;
+    fclose(fp);
+    return ok;
+}
+void minis_save(const u8* pixels, const int* lengths, int count) {
+    char path[512];
+    if (!minis_path(path, sizeof path, true)) return;
+    FILE* fp = fopen(path, "wb");
+    if (!fp) return;
+    u32 head[3] = {0x4e4d5253u, minis_key(), (u32)count};
+    fwrite(head, sizeof head, 1, fp);
+    fwrite(lengths, sizeof(int), (size_t)count, fp);
+    fwrite(pixels, (size_t)(MINI * MINI), (size_t)count, fp);
+    fclose(fp);
+}
+
 static bool ghost_path(char* out, int cap, int track, bool make_dirs) {
     if (!records_path(out, cap, make_dirs)) return false;
     char* slash = strrchr(out, '/');
