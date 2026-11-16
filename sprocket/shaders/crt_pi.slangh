@@ -59,7 +59,9 @@ static const float pi_OUTPUT_GAMMA            = 2.2;
 
 static const vec2 pi_CURVATURE_DISTORTION = vec2(pi_CURVATURE_X, pi_CURVATURE_Y);
 // Barrel distortion shrinks the display area a bit, this will allow us to counteract that.
-static const vec2 pi_barrelScale = 1.0 - (0.23 * pi_CURVATURE_DISTORTION);
+// (written a component at a time: as "1.0 - (0.23 * pi_CURVATURE_DISTORTION)" the C++ that Slang
+// writes for the engine's CPU renderer multiplies a float by a vector, which that target lacks)
+static const vec2 pi_barrelScale = vec2(1.0 - 0.23 * pi_CURVATURE_X, 1.0 - 0.23 * pi_CURVATURE_Y);
 
 vec2 pi_Distort(vec2 coord)
 {

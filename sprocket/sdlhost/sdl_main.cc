@@ -15,6 +15,8 @@
 //   SPROCKET_STRETCH   1: fill the screen's width whatever its pixel shape (a 4:3 tube driven
 //                      at 720x480 has pixels that are not square)
 //   SPROCKET_OVERSCAN  percent to shrink the picture by, for a tube that hides its edges
+//   SPROCKET_AUDIO     the sound buffer in sample frames (default 2048: 64 ms at 32 kHz). A small
+//                      one is quicker to the ear but runs dry on a slow machine, which crackles
 //   SPROCKET_SECONDS   leave by itself after that long (for trying it out unattended)
 // On leaving it says how it ran: ticks, frames, and the longest tick.
 //
@@ -29,6 +31,26 @@
 #include "../src/snes_audio.cc"
 #include "../src/track.cc"
 #include <SDL2/SDL.h>
+
+namespace kv {
+// The engine's names for its keys (the controls screen shows them). The engine's own table is
+// in its input module, which this build does not have; the order is the Key enum's.
+const char* key_name(Key k) {
+    static const char* const names[] = {
+        "Unknown",
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+        "Escape", "Space", "Enter", "Tab", "Backspace",
+        "Left", "Right", "Up", "Down",
+        "LShift", "RShift", "LCtrl", "RCtrl", "LAlt", "RAlt",
+        "LGui", "RGui",
+    };
+    const u32 i = (u32)k;
+    return i < sizeof names / sizeof names[0] ? names[i] : "Key";
+}
+} // namespace kv
 
 namespace sr {
 // what the engine's build asks the window for; here there is one screen and no window
@@ -112,7 +134,17 @@ f32 stick(i16 v) {
     return (f > -KV_PAD_DEAD_ZONE && f < KV_PAD_DEAD_ZONE) ? 0.0f : f;
 }
 
-void audio_fill(void*, Uint8* stream, int len) { sr::snd_sdl_fill((f32*)(void*)stream, (u32)len / (2 * sizeof(f32))); }
+// (how long the synthesiser takes, for the report on leaving: the audio thread adds these up)
+static SDL_atomic_t s_audio_us, s_audio_frames, s_audio_worst_us;
+void audio_fill(void*, Uint8* stream, int len) {
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    const u32 frames = (u32)len / (2 * sizeof(f32));
+    sr::snd_sdl_fill((f32*)(void*)stream, frames);
+    const int us = (int)((SDL_GetPerformanceCounter() - t0) * 1000000 / SDL_GetPerformanceFrequency());
+    SDL_AtomicAdd(&s_audio_us, us);
+    SDL_AtomicAdd(&s_audio_frames, (int)frames);
+    if (us > SDL_AtomicGet(&s_audio_worst_us)) SDL_AtomicSet(&s_audio_worst_us, us);
+}
 
 } // namespace
 
@@ -138,6 +170,9 @@ int main(int, char**) {
     SDL_GetRendererInfo(ren, &info);
     SDL_GetRendererOutputSize(ren, &ww, &wh);
     fprintf(stderr, "sprocket: video '%s', renderer '%s', %dx%d\n", SDL_GetCurrentVideoDriver(), info.name, ww, wh);
+    // black at once, and twice (a flipping display has two buffers): whatever was on the screen
+    // before, or nothing in particular, is otherwise what shows until the first picture is ready
+    for (int i = 0; i < 2; ++i) { SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); SDL_RenderClear(ren); SDL_RenderPresent(ren); }
 
     // the game's picture, as it is; and a copy scaled by whole numbers with hard edges, which
     // is then fitted to the screen smoothly: no column or row of game pixels comes out wider
@@ -147,10 +182,13 @@ int main(int, char**) {
     int big_kx = 0, big_ky = 0;
 
     SDL_AudioSpec want{}, got{};
-    want.freq = sr::snd_sdl_rate(); want.format = AUDIO_F32SYS; want.channels = 2; want.samples = 512; want.callback = audio_fill;
+    int audio_frames = getenv("SPROCKET_AUDIO") ? atoi(getenv("SPROCKET_AUDIO")) : 2048;
+    if (audio_frames < 256) audio_frames = 256;
+    if (audio_frames > 8192) audio_frames = 8192;
+    want.freq = sr::snd_sdl_rate(); want.format = AUDIO_F32SYS; want.channels = 2; want.samples = (Uint16)audio_frames; want.callback = audio_fill;
     sr::snd_sdl_start();
     SDL_AudioDeviceID audio = SDL_OpenAudioDevice(nullptr, 0, &want, &got, 0);
-    if (audio) SDL_PauseAudioDevice(audio, 0);
+    if (audio) { SDL_PauseAudioDevice(audio, 0); fprintf(stderr, "sprocket: audio '%s', %d Hz, %d frames a buffer\n", SDL_GetCurrentAudioDriver(), got.freq, (int)got.samples); }
     else fprintf(stderr, "sprocket: no audio device (%s): running silent\n", SDL_GetError());
 
     static Host h;
@@ -237,7 +275,8 @@ int main(int, char**) {
             sprocket_tick_sdl(*g, &h.in, (f32)step, ww, wh);
             const f64 took = (f64)(SDL_GetPerformanceCounter() - t0) / (f64)SDL_GetPerformanceFrequency();
             ++n_ticks; tick_time += took;
-            if (took > worst_tick && n_ticks > 12) worst_tick = took; // (the first dozen build the track minimaps)
+            if (took > worst_tick && g->state != State::Boot) worst_tick = took; // (loading is slow on purpose)
+            if (took > 0.05) { acc = 0; break; } // a tick that built a track: carry on from here, do not hurry to catch up
             // Start and Back held together for a second: out, from anywhere, with only a pad in hand
             bool both = false;
             for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) { const GamepadState& p = h.in.sampled.pads[i]; if (p.connected && p.down(PadButton::Start) && p.down(PadButton::Back)) both = true; }
@@ -288,6 +327,9 @@ int main(int, char**) {
         const f64 secs = (f64)(SDL_GetPerformanceCounter() - began) / (f64)SDL_GetPerformanceFrequency();
         fprintf(stderr, "sprocket: %.1f s: %u ticks (%.1f a second, %.2f ms each, longest %.1f ms), %u frames (%.1f a second)\n",
                 secs, n_ticks, (f64)n_ticks / secs, n_ticks ? tick_time * 1000.0 / (f64)n_ticks : 0.0, worst_tick * 1000.0, n_frames, (f64)n_frames / secs);
+        const int af = SDL_AtomicGet(&s_audio_frames);
+        if (af > 0) fprintf(stderr, "sprocket: sound: %.1f ms of work for each second of it, the slowest buffer %.1f ms\n",
+                            (f64)SDL_AtomicGet(&s_audio_us) / 1000.0 / ((f64)af / (f64)sr::snd_sdl_rate()), (f64)SDL_AtomicGet(&s_audio_worst_us) / 1000.0);
     }
 
     if (audio) SDL_CloseAudioDevice(audio);

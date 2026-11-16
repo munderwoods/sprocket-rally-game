@@ -661,7 +661,11 @@ vec3 crt_geom(CrtIn c)
        weights2 = geom_scanlineWeights(1.0 - uv_ratio.y, col2);
 
        // OVERSAMPLE
-       float filter_ = fwidth(ratio_scale.y);
+       // (the original takes fwidth(ratio_scale.y): how far this coordinate moves in one output
+       // pixel. The engine's CPU renderer has no derivatives, and every game shader is compiled
+       // for it too, so that distance is worked out instead: source lines per output line. It
+       // differs from the measured one only by the curvature's local stretch.)
+       float filter_ = TextureSize.y / (c.OutputSize.y * ilfac.y);
        uv_ratio.y    = uv_ratio.y + 1.0/3.0*filter_;
        weights       = (weights  + geom_scanlineWeights(uv_ratio.y, col))/3.0;
        weights2      = (weights2 + geom_scanlineWeights(abs(1.0 - uv_ratio.y), col2))/3.0;
@@ -673,7 +677,7 @@ vec3 crt_geom(CrtIn c)
        weights2 = geom_scanlineWeights(1.0 - uv_ratio.x, col2);
 
        // OVERSAMPLE
-       float filter_ = fwidth(ratio_scale.x);
+       float filter_ = TextureSize.x / (c.OutputSize.x * ilfac.x); // (see above)
        uv_ratio.x    = uv_ratio.x + 1.0/3.0*filter_;
        weights       = (weights  + geom_scanlineWeights(uv_ratio.x, col))/3.0;
        weights2      = (weights2 + geom_scanlineWeights(abs(1.0 - uv_ratio.x), col2))/3.0;

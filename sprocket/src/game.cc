@@ -47,7 +47,7 @@ const char* const k_crt_names[] = {
 };
 constexpr int CRT_MODES = (int)(sizeof k_crt_names / sizeof k_crt_names[0]);
 
-enum class State : u8 { Title, Mode, Players, Devices, Difficulty, Options, Controls, SelectRacer, SelectTrack, SelectCup, Racing, Paused, PauseOptions, Standings, Ceremony };
+enum class State : u8 { Title, Mode, Players, Devices, Difficulty, Options, Controls, SelectRacer, SelectTrack, SelectCup, Racing, Paused, PauseOptions, Standings, Ceremony, Boot };
 
 // What to do at the dark middle of a screen transition, before the next screen shows.
 enum class Act : u8 { None, ToTitle, EnterTrack, EnterCup, StartRace, NextCupRace, Standings, Ceremony };
@@ -81,7 +81,8 @@ struct Game {
     Frame      frame;
     Race       race;
     Track      preview;           // scratch: built to take a track's minimap and length
-    State      state = State::Title;
+    State      state = State::Boot;   // a loading card first: the title's own race has to be built
+    int        boot_ticks = 0;
     Transition tr;
     int        sel_mode = 0, sel_diff = 1, sel_char = 0, sel_track = 0, sel_cup = 0, sel_opt = 0, sel_pause = 0, sel_result = 1;
     int        attract_track = 0;
@@ -804,7 +805,15 @@ void sprocket_tick(TickContext& ctx) {
             for (int i = 0; i < hand_tracks(); ++i) { g.mini_ok[i] = true; g.mini_seed[i] = 0; }
             g.mini_next = hand_tracks();
         }
+        KV_INFO("sprocket", "Enter starts; Tab 4:3/16:9; Q/E or F2/F3 cycle CRT shaders; F11 fullscreen; Esc quits from the title");
+    }
+    // Has the picture the last tick drew been shown? What takes long (building a track) waits
+    // for that, so that the screen is left on a finished frame and not on one mid-change.
+    const bool shown = !g.frame_dirty;
+    Allocator* a = g.fb.alloc;
+    auto boot_done = [&]() {
         start_attract(g, g.fb.alloc);
+        g.state = State::Title;
         // testing: SPROCKET_TRACK=n races track n straight away (n = track count: random)
         if (const char* tr = getenv("SPROCKET_TRACK")) {
             g.sel_track = clampi(atoi(tr), 0, k_track_count);
@@ -814,15 +823,7 @@ void sprocket_tick(TickContext& ctx) {
             start_race(g, g.fb.alloc);
             g.state = State::Racing;
         }
-        KV_INFO("sprocket", "Enter starts; Tab 4:3/16:9; Q/E or F2/F3 cycle CRT shaders; F11 fullscreen; Esc quits from the title");
-    } else if (g.mini_next < hand_tracks() && g.state != State::Racing && g.state != State::Paused) {
-        // one minimap a tick, from the second tick on and never during a race: the title is
-        // up while they build, and the track and cup screens show each as it arrives
-        build_mini(g, g.mini_next, k_tracks[g.mini_next], 0, g.fb.alloc);
-        ++g.mini_next;
-        if (g.mini_next == hand_tracks()) minis_save(&g.mini[0][0], g.mini_len, hand_tracks());
-    }
-    Allocator* a = g.fb.alloc;
+    };
 
 #if defined(KV_DEV) && KV_DEV
     // ---- the developer's panel: F4 opens and closes it; its buttons arrive as events ----
@@ -934,6 +935,25 @@ void sprocket_tick(TickContext& ctx) {
     Frame& f = g.frame;
 
     switch (g.state) {
+    case State::Boot: {
+        // The loading card. Everything slow at the start is done from here, a piece a tick and
+        // only once the card with the last piece's progress on it has been shown: the track
+        // minimaps (unless this build made them before), then the title's own race. A slow
+        // machine shows a bar filling; a fast one shows the card for a moment.
+        const int total = hand_tracks() + 1, done = g.mini_next;
+        for (int i = 0; i < f.w * f.h; ++i) f.px[i] = rgb(16, 20, 44);
+        draw_text_c(f, f.w / 2, 86, "SPROCKET RALLY", rgb(255, 216, 72), 2);
+        draw_text_c(f, f.w / 2, 116, "LOADING", rgb(200, 210, 240), 1);
+        fill_rect(f, f.w / 2 - 51, 130, 102, 6, rgb(60, 70, 110));
+        fill_rect(f, f.w / 2 - 50, 131, 100 * done / total, 4, rgb(120, 220, 255));
+        if (++g.boot_ticks > 1 && (shown || g.boot_ticks > 120)) {
+            if (g.mini_next < hand_tracks()) {
+                build_mini(g, g.mini_next, k_tracks[g.mini_next], 0, g.fb.alloc);
+                ++g.mini_next;
+                if (g.mini_next == hand_tracks()) minis_save(&g.mini[0][0], g.mini_len, hand_tracks());
+            } else boot_done();
+        }
+    } break;
     case State::Title: {
         ++g.title_t;
         race_tick(g.race, Controls{}, dt);
@@ -1198,11 +1218,14 @@ void sprocket_tick(TickContext& ctx) {
         } else if (k.back()) { snd_sfx(SFX_BACK); begin(g, State::SelectRacer); }
     } break;
     case State::Racing: {
+        // (while the cover is still opening on a new race the race stands still: the countdown
+        // starts when it can be seen, however long the track took to build)
+        const bool uncovering = g.tr.active && !g.tr.out;
         if (g.race.humans > 1) {
             Controls more[3];
             for (int hu = 1; hu < g.race.humans; ++hu) more[hu - 1] = race_controls(k, hu + 1, g.race.humans);
-            race_tick(g.race, race_controls(k, 1, g.race.humans), race_dt, more);
-        } else race_tick(g.race, race_controls(k, 0), race_dt);
+            if (!uncovering) race_tick(g.race, race_controls(k, 1, g.race.humans), race_dt, more);
+        } else if (!uncovering) race_tick(g.race, race_controls(k, 0), race_dt);
         bool done = g.race.phase == RacePhase::Done;
         if (done && !g.done_seen) { g.done_seen = true; race_finished(g); }
         bool results = done && g.race.done_timer >= 2.5f;
@@ -1327,6 +1350,7 @@ void sprocket_tick(TickContext& ctx) {
         Transition& tr = g.tr;
         ++tr.t;
         f32 cover = (f32)tr.t / (f32)tr.frames;
+        if (cover > 1.0f) cover = 1.0f;
         if (!tr.out) cover = 1.0f - cover;
         switch (tr.fx) {
         case Fx::Mosaic: fx_mosaic(f, cover); break;
@@ -1335,10 +1359,16 @@ void sprocket_tick(TickContext& ctx) {
         }
         if (tr.t >= tr.frames) {
             if (tr.out) {
-                do_act(g, tr.act, a);
-                g.state = tr.to;
-                tr.out = false;
-                tr.t = 0;
+                // The switch is made in the dark, and what it does may take a while (a track to
+                // build), so it waits a tick: until the fully covered frame, drawn by the tick
+                // before, has been shown. Otherwise the last thing on screen for the whole wait
+                // is the cover an instant from closing.
+                if (tr.t > tr.frames && (shown || tr.t > tr.frames + 30)) {
+                    do_act(g, tr.act, a);
+                    g.state = tr.to;
+                    tr.out = false;
+                    tr.t = 0;
+                }
             } else tr.active = false;
         }
     }

@@ -34,6 +34,6 @@ for m in core math; do
 done
 
 echo "  the game"
-$CXX $FLAGS $INC $(sdl2-config --cflags) "$ROOT/sprocket/sdlhost/sdl_main.cc" "$K/modules/platform_hid/src/input.cc" $objs $(sdl2-config --libs) -lpthread -lm -o "$PKG/sprocket-rally"
+$CXX $FLAGS $INC $(sdl2-config --cflags) "$ROOT/sprocket/sdlhost/sdl_main.cc" $objs $(sdl2-config --libs) -lpthread -lm -o "$PKG/sprocket-rally"
 cp "$ROOT/sprocket/assets/art.bin" "$ROOT/sprocket/assets/samples.bin" "$PKG/assets/sprocket/"
 echo "built $PKG"

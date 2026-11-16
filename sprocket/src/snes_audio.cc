@@ -698,17 +698,17 @@ static bool is_digit(char c) { return c >= '0' && c <= '9'; }
 static int compile_channel(const char* src, Step* out, int cap) {
     // expand repeats by recursion over the text
     int n = 0;
-    struct Frame { const char* start; int count; } stack[6];
+    struct Repeat { const char* start; int count; } stack[6];
     int depth = 0;
     const char* p = src;
     while (*p) {
         while (*p == ' ' || *p == '|') ++p;
         if (!*p) break;
-        if (*p == '[') { stack[depth++] = Frame{p + 1, -1}; ++p; continue; }
+        if (*p == '[') { stack[depth++] = Repeat{p + 1, -1}; ++p; continue; }
         if (*p == ']') {
             ++p;
             int times = is_digit(*p) ? parse_int(p) : 1;
-            Frame& f = stack[depth - 1];
+            Repeat& f = stack[depth - 1];
             if (f.count < 0) f.count = times;
             if (--f.count > 0) p = f.start;
             else --depth;
