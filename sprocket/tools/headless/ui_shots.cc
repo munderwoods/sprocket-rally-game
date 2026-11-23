@@ -40,7 +40,7 @@ static Records g_rec;
 static TrackCard card(int i) {
     TrackCard c;
     const TrackDef& d = i < k_track_count ? k_tracks[i] : g_gen.def;
-    c.name = d.name; c.blurb = d.blurb; c.theme = g_theme[i]; c.mini = g_mini[i]; c.length = g_len[i];
+    c.name = d.name; c.blurb = d.blurb; if (i < k_track_count) { c.art = i < TRACK_ART_COUNT ? i : -1; c.home = home_racer(d); } c.theme = g_theme[i]; c.mini = g_mini[i]; c.length = g_len[i];
     if (i < k_track_count && i < REC_TRACKS) { c.best_time = g_rec.best_time[i]; c.best_lap = g_rec.best_lap[i]; }
     return c;
 }
@@ -105,8 +105,8 @@ int main(int argc, char** argv) {
             v.footer = "LEFT/RIGHT CHANGE   ESC BACK";
             draw_list_screen(f, tick, v, 6); save(f, "04_options");
         }
-        draw_racer_select(f, tick, 3); save(f, "05_racer");
-        draw_racer_select(f, tick + 37, 7); save(f, "05_racer_b");
+        draw_racer_select(f, tick, 10); save(f, "05_racer");
+        draw_racer_select(f, tick + 37, 8); save(f, "05_racer_b");
         {
             TrackSelectView v;
             for (int i = 0; i < k_track_count; ++i) v.names[i] = k_tracks[i].name;

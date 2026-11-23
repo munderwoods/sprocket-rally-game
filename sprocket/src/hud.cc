@@ -36,6 +36,189 @@ void ui_cat(char* buf, int cap, const char* s) {
     buf[n] = 0;
 }
 
+// ---- headline lettering ---------------------------------------------------------------------
+// The logo's lettering, for screen titles and race banners: the same chunky face (3-pixel
+// strokes, 11 rows), slanted, set by the letters' own shapes rather than fixed boxes (an L
+// lets a Y in over its foot), then inked, filled with a ramp, lit along the tops and shaded
+// along the bottoms, with a drop shadow. At scale 2 the face is enlarged with scale2x, which
+// rounds its corners the way the logo's are.
+namespace {
+struct HeadGlyph { char ch; const char* rows[11]; };
+const HeadGlyph k_head_face[] = {
+    {'A', {"..#####..", ".#######.", "###...###", "###...###", "###...###", "#########", "#########", "###...###", "###...###", "###...###", "###...###"}},
+    {'B', {"########.", "#########", "###...###", "###...###", "########.", "########.", "###...###", "###...###", "###...###", "#########", "########."}},
+    {'C', {".#######.", "#########", "###...###", "###......", "###......", "###......", "###......", "###......", "###...###", "#########", ".#######."}},
+    {'D', {"#######..", "########.", "###..####", "###...###", "###...###", "###...###", "###...###", "###...###", "###..####", "########.", "#######.."}},
+    {'E', {"#########", "#########", "###......", "###......", "#######..", "#######..", "###......", "###......", "###......", "#########", "#########"}},
+    {'F', {"#########", "#########", "###......", "###......", "#######..", "#######..", "###......", "###......", "###......", "###......", "###......"}},
+    {'G', {".#######.", "#########", "###...###", "###......", "###......", "###.#####", "###.#####", "###...###", "###...###", "#########", ".########"}},
+    {'H', {"###...###", "###...###", "###...###", "###...###", "#########", "#########", "###...###", "###...###", "###...###", "###...###", "###...###"}},
+    {'I', {"#####", "#####", ".###.", ".###.", ".###.", ".###.", ".###.", ".###.", ".###.", "#####", "#####"}},
+    {'J', {"......###", "......###", "......###", "......###", "......###", "......###", "......###", "###...###", "###...###", "#########", ".#######."}},
+    {'K', {"###...###", "###..###.", "###.###..", "######...", "#####....", "#####....", "######...", "###.###..", "###..###.", "###...###", "###...###"}},
+    {'L', {"###......", "###......", "###......", "###......", "###......", "###......", "###......", "###......", "###......", "#########", "#########"}},
+    {'M', {"###.....###", "####...####", "#####.#####", "###.###.###", "###..#..###", "###.....###", "###.....###", "###.....###", "###.....###", "###.....###", "###.....###"}},
+    {'N', {"###...###", "####..###", "#####.###", "#########", "###.#####", "###..####", "###...###", "###...###", "###...###", "###...###", "###...###"}},
+    {'O', {".#######.", "#########", "###...###", "###...###", "###...###", "###...###", "###...###", "###...###", "###...###", "#########", ".#######."}},
+    {'P', {"########.", "#########", "###...###", "###...###", "###...###", "#########", "########.", "###......", "###......", "###......", "###......"}},
+    {'Q', {".#######.", "#########", "###...###", "###...###", "###...###", "###...###", "###...###", "###.####.", "###..###.", "#########", ".######.#"}},
+    {'R', {"########.", "#########", "###...###", "###...###", "#########", "########.", "###.###..", "###..###.", "###..###.", "###...###", "###...###"}},
+    {'S', {".#######.", "#########", "###...###", "###......", "########.", "#########", ".########", "......###", "###...###", "#########", ".#######."}},
+    {'T', {"#########", "#########", "...###...", "...###...", "...###...", "...###...", "...###...", "...###...", "...###...", "...###...", "...###..."}},
+    {'U', {"###...###", "###...###", "###...###", "###...###", "###...###", "###...###", "###...###", "###...###", "###...###", "#########", ".#######."}},
+    {'V', {"###...###", "###...###", "###...###", "###...###", "###...###", ".###.###.", ".###.###.", "..#####..", "..#####..", "...###...", "...###..."}},
+    {'W', {"###.....###", "###.....###", "###.....###", "###.....###", "###..#..###", "###.###.###", "###.###.###", "#####.#####", "####...####", "###.....###", "##.......##"}},
+    {'X', {"###...###", "###...###", ".###.###.", "..#####..", "...###...", "...###...", "..#####..", ".###.###.", "###...###", "###...###", "###...###"}},
+    {'Y', {"###...###", "###...###", "###...###", ".###.###.", "..#####..", "...###...", "...###...", "...###...", "...###...", "...###...", "...###..."}},
+    {'Z', {"#########", "#########", "......###", ".....###.", "....###..", "...###...", "..###....", ".###.....", "###......", "#########", "#########"}},
+    {'0', {".#######.", "#########", "###...###", "###..####", "###.#####", "#####.###", "####..###", "###...###", "###...###", "#########", ".#######."}},
+    {'1', {"...###...", "..####...", ".#####...", "...###...", "...###...", "...###...", "...###...", "...###...", "...###...", ".#######.", ".#######."}},
+    {'2', {".#######.", "#########", "###...###", "......###", ".....###.", "....###..", "..####...", ".###.....", "###......", "#########", "#########"}},
+    {'3', {".#######.", "#########", "###...###", "......###", "..######.", "..######.", "......###", "......###", "###...###", "#########", ".#######."}},
+    {'4', {"....####.", "...#####.", "..######.", ".###.###.", "###..###.", "###..###.", "#########", "#########", ".....###.", ".....###.", ".....###."}},
+    {'5', {"#########", "#########", "###......", "###......", "########.", "#########", "......###", "......###", "###...###", "#########", ".#######."}},
+    {'6', {".#######.", "#########", "###...###", "###......", "########.", "#########", "###...###", "###...###", "###...###", "#########", ".#######."}},
+    {'7', {"#########", "#########", "......###", ".....###.", ".....###.", "....###..", "....###..", "...###...", "...###...", "...###...", "...###..."}},
+    {'8', {".#######.", "#########", "###...###", "###...###", ".#######.", ".#######.", "###...###", "###...###", "###...###", "#########", ".#######."}},
+    {'9', {".#######.", "#########", "###...###", "###...###", "#########", ".########", "......###", "......###", "###...###", "#########", ".#######."}},
+    {'!', {"###", "###", "###", "###", "###", "###", "###", "###", "...", "###", "###"}},
+    {'-', {".......", ".......", ".......", ".......", "#######", "#######", "#######", ".......", ".......", ".......", "......."}},
+    {'+', {".........", ".........", "...###...", "...###...", "#########", "#########", "#########", "...###...", "...###...", ".........", "........."}},
+    {'.', {"...", "...", "...", "...", "...", "...", "...", "...", "...", "###", "###"}},
+    {'\'', {"###", "###", "##.", "...", "...", "...", "...", "...", "...", "...", "..."}},
+};
+
+const HeadGlyph* head_glyph(char ch) {
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+    for (const HeadGlyph& g : k_head_face) if (g.ch == ch) return &g;
+    return nullptr;
+}
+
+constexpr int HEAD_ROWS = 11;
+constexpr int HEAD_MAXW = 512, HEAD_MAXH = 2 * HEAD_ROWS + 8, HEAD_M = 4; // canvas, and its margin for ink and shadow
+u8 s_head[HEAD_MAXH][HEAD_MAXW];
+
+// One glyph, enlarged and slanted, into `out` (rows x cols); returns its width (and its
+// unslanted advance in `adv`).
+int head_cell(const HeadGlyph& g, int scale, u8 out[2 * HEAD_ROWS][40], int* adv) {
+    const int w = (int)__builtin_strlen(g.rows[0]);
+    u8 a[2 * HEAD_ROWS][40] = {};
+    int h = HEAD_ROWS, cw = w;
+    for (int y = 0; y < HEAD_ROWS; ++y) for (int x = 0; x < w; ++x) a[y][x] = g.rows[y][x] == '#';
+    if (scale == 2) { // scale2x
+        u8 b[2 * HEAD_ROWS][40] = {};
+        auto at = [&](int y, int x) -> u8 { return (y < 0 || x < 0 || y >= HEAD_ROWS || x >= w) ? 0 : a[y][x]; };
+        for (int y = 0; y < HEAD_ROWS; ++y)
+            for (int x = 0; x < w; ++x) {
+                u8 E = a[y][x], B = at(y - 1, x), H = at(y + 1, x), D = at(y, x - 1), F = at(y, x + 1);
+                b[2 * y][2 * x]         = (D == B && B != F && D != H) ? D : E;
+                b[2 * y][2 * x + 1]     = (B == F && B != D && F != H) ? F : E;
+                b[2 * y + 1][2 * x]     = (D == H && D != B && H != F) ? D : E;
+                b[2 * y + 1][2 * x + 1] = (H == F && D != H && B != F) ? F : E;
+            }
+        h = 2 * HEAD_ROWS; cw = 2 * w;
+        for (int y = 0; y < h; ++y) for (int x = 0; x < cw; ++x) a[y][x] = b[y][x];
+    }
+    const int per = scale == 2 ? 4 : 3; // rows to each pixel of slant
+    const int slant = (h - 1) / per;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < cw + slant; ++x) out[y][x] = 0;
+        int s = (h - 1 - y) / per;
+        for (int x = 0; x < cw; ++x) out[y][x + s] = a[y][x];
+    }
+    *adv = cw;
+    return cw + slant;
+}
+
+// Sets the line into s_head; returns its width (the canvas is HEAD_M wider on every side).
+int head_set(const char* s, int scale) {
+    const int h = HEAD_ROWS * scale, gap = scale, space = 5 * scale;
+    for (int y = 0; y < h + 2 * HEAD_M; ++y) for (int x = 0; x < HEAD_MAXW; ++x) s_head[y][x] = 0;
+    int right[2 * HEAD_ROWS]; // the last line's rightmost filled column, by row (-big: none)
+    for (int y = 0; y < h; ++y) right[y] = -10000;
+    int pen = 0, end = 0, prev_x = 0, prev_adv = 0;
+    bool first = true;
+    for (; *s; ++s) {
+        if (*s == ' ') { for (int y = 0; y < h; ++y) right[y] = -10000; pen = end + space; first = true; continue; }
+        const HeadGlyph* g = head_glyph(*s);
+        if (!g) continue;
+        u8 cell[2 * HEAD_ROWS][40];
+        int adv = 0, cw = head_cell(*g, scale, cell, &adv);
+        int x = pen;
+        if (!first) {
+            // as far left as the outlines allow (looking a row up and down), from the box's place
+            int need = -10000;
+            for (int y = 0; y < h; ++y) {
+                int l = -1;
+                for (int c = 0; c < cw; ++c) if (cell[y][c]) { l = c; break; }
+                if (l < 0) continue;
+                int r = right[y];
+                if (y > 0 && right[y - 1] > r) r = right[y - 1];
+                if (y + 1 < h && right[y + 1] > r) r = right[y + 1];
+                if (r + 1 + gap - l > need) need = r + 1 + gap - l;
+            }
+            x = prev_x + prev_adv + gap;
+            if (need > -10000 && need < x) x = need;
+        }
+        if (x + cw + 2 * HEAD_M >= HEAD_MAXW) break;
+        for (int y = 0; y < h; ++y)
+            for (int c = 0; c < cw; ++c)
+                if (cell[y][c]) { s_head[y + HEAD_M][x + c + HEAD_M] = 1; if (x + c > right[y]) right[y] = x + c; }
+        if (x + cw > end) end = x + cw;
+        prev_x = x; prev_adv = adv; pen = x + adv + gap; first = false;
+    }
+    return end;
+}
+
+struct HeadPal { u32 ramp[7]; int n; u32 hi, lo; };
+const HeadPal& head_pal(int style) {
+    static const HeadPal pals[] = {
+        {{rgb(255, 244, 150), rgb(255, 204, 60), rgb(255, 204, 60), rgb(244, 140, 36), rgb(200, 80, 32)}, 5, rgb(255, 255, 224), rgb(120, 44, 28)},          // gold
+        {{rgb(236, 250, 255), rgb(132, 208, 255), rgb(132, 208, 255), rgb(60, 136, 240), rgb(60, 136, 240), rgb(36, 72, 176)}, 6, rgb(255, 255, 255), rgb(24, 40, 112)}, // chrome
+        {{rgb(255, 236, 120), rgb(255, 236, 120), rgb(255, 160, 48), rgb(255, 160, 48), rgb(240, 80, 40), rgb(240, 80, 40), rgb(176, 28, 48)}, 7, rgb(255, 255, 210), rgb(96, 16, 44)}, // flame
+        {{rgb(255, 200, 200), rgb(255, 96, 88), rgb(255, 96, 88), rgb(224, 32, 48), rgb(160, 16, 40)}, 5, rgb(255, 240, 240), rgb(80, 8, 24)},           // red
+        {{rgb(220, 255, 220), rgb(120, 240, 140), rgb(120, 240, 140), rgb(40, 192, 96), rgb(24, 128, 72)}, 5, rgb(255, 255, 255), rgb(12, 64, 40)},      // green
+    };
+    return pals[style >= 0 && style < (int)(sizeof pals / sizeof pals[0]) ? style : 0];
+}
+} // namespace
+
+int headline_width(const char* s, int scale) { return head_set(s, scale == 2 ? 2 : 1) + 2 * (scale == 2 ? 2 : 1); }
+
+void draw_headline(Frame& f, int cx, int y, const char* s, int style, int scale) {
+    scale = scale == 2 ? 2 : 1;
+    const int w = head_set(s, scale), h = HEAD_ROWS * scale, ow = scale, sh = scale;
+    const int ox = cx - w / 2 - HEAD_M, oy = y - HEAD_M; // the canvas's corner on the screen
+    const int cw = w + 2 * HEAD_M, ch = h + 2 * HEAD_M;
+    const HeadPal& p = head_pal(style);
+    const u32 ink = rgb(16, 12, 24);
+    auto in = [&](int yy, int xx) { return yy >= 0 && xx >= 0 && yy < ch && xx < cw && s_head[yy][xx]; };
+    // the outline: one ring of four neighbours, then (at scale 2) one of eight, as the logo's
+    auto inked = [&](int yy, int xx) {
+        if (in(yy, xx) || in(yy - 1, xx) || in(yy + 1, xx) || in(yy, xx - 1) || in(yy, xx + 1)) return true;
+        if (ow < 2) return false;
+        for (int dy = -2; dy <= 2; ++dy) // (a five-square without its corners)
+            for (int dx = -2; dx <= 2; ++dx)
+                if (!((dy == 2 || dy == -2) && (dx == 2 || dx == -2)) && in(yy + dy, xx + dx)) return true;
+        return false;
+    };
+    for (int yy = 0; yy < ch; ++yy) // the shadow, down and right
+        for (int xx = 0; xx < cw; ++xx)
+            if (inked(yy - sh, xx - sh)) put_px(f, ox + xx, oy + yy, ink);
+    for (int yy = 0; yy < ch; ++yy)
+        for (int xx = 0; xx < cw; ++xx) {
+            if (!inked(yy, xx)) continue;
+            u32 c = ink;
+            if (in(yy, xx)) {
+                int r = yy - HEAD_M;
+                c = p.ramp[r * p.n / h];
+                if (!in(yy - 1, xx)) c = p.hi;
+                else if (!in(yy + 1, xx)) c = p.lo;
+            }
+            put_px(f, ox + xx, oy + yy, c);
+        }
+}
+
 // ---- widgets --------------------------------------------------------------------------------
 void draw_text_r(Frame& f, int xr, int y, const char* s, u32 color, int scale) {
     draw_text(f, xr - text_width(s, scale), y, s, color, scale, true);
@@ -124,13 +307,15 @@ void draw_lights(Frame& f, int stage, int x, int y, int scale) {
 // ---- minimap --------------------------------------------------------------------------------
 void draw_mini(Frame& f, const u8* mini, int x, int y, int size, u32 road, u32 hazard) {
     if (!mini || size <= 0) return;
-    if (size > MINI) size = MINI;
+    // smaller: each pixel takes the most of the cells under it (so a thin road survives);
+    // larger: each takes the cell it lands in
+    const bool up = size > MINI;
     for (int pass = 0; pass < 2; ++pass)
         for (int dy = 0; dy < size; ++dy)
             for (int dx = 0; dx < size; ++dx) {
                 u8 v = 0;
-                int sy0 = dy * MINI / size, sy1 = ((dy + 1) * MINI + size - 1) / size;
-                int sx0 = dx * MINI / size, sx1 = ((dx + 1) * MINI + size - 1) / size;
+                int sy0 = dy * MINI / size, sy1 = up ? sy0 + 1 : ((dy + 1) * MINI + size - 1) / size;
+                int sx0 = dx * MINI / size, sx1 = up ? sx0 + 1 : ((dx + 1) * MINI + size - 1) / size;
                 for (int sy = sy0; sy < sy1 && sy < MINI; ++sy)
                     for (int sx = sx0; sx < sx1 && sx < MINI; ++sx) {
                         u8 m = mini[sy * MINI + sx];
@@ -198,6 +383,44 @@ struct HudState {
 static HudState s_huds[2]; // one per view
 } // namespace
 
+// A rocket coming for this kart: an alarm lamp under the item slot with the rocket in it, sending out rings that come quicker as the rocket closes in.
+static void rocket_warning(Frame& f, int cx, int cy, u32 tick, f32 dist, bool small) {
+    const int period = dist < 60.0f ? 6 : (dist < 160.0f ? 10 : (dist < 320.0f ? 16 : 24));
+    const int r0 = small ? 9 : 12;
+    // the rings: each grows out from the lamp and thins as it goes
+    const int age = (int)(tick % (u32)period), reach = small ? 10 : 16;
+    const int rr = r0 + age * reach / period;
+    const u32 rc = age * 2 < period ? rgb(255, 96, 72) : rgb(200, 40, 40);
+    for (int a = 0; a < 64; ++a) {
+        if (age * 2 >= period && (a & 1)) continue;
+        f32 t = (f32)a * (6.2831853f / 64.0f);
+        put_px(f, cx + (int)(kv::cos(t) * (f32)rr), cy + (int)(kv::sin(t) * (f32)rr), rc);
+    }
+    // the lamp: ink, a rim that flashes red and yellow, a dark face
+    const bool flash = (tick % (u32)period) * 2 < (u32)period;
+    for (int y = -r0 - 1; y <= r0 + 1; ++y)
+        for (int x = -r0 - 1; x <= r0 + 1; ++x) {
+            int d2 = x * x + y * y;
+            if (d2 > (r0 + 1) * (r0 + 1)) continue;
+            u32 c = rgb(16, 12, 24);
+            if (d2 <= r0 * r0) c = flash ? rgb(255, 72, 56) : rgb(255, 208, 64);
+            if (d2 <= (r0 - 2) * (r0 - 2)) c = y < -r0 / 3 ? rgb(96, 24, 40) : rgb(56, 12, 28);
+            put_px(f, cx + x, cy + y, c);
+        }
+    const PropImg& icon = k_icon_rocket;
+    int jig = (tick & 2) ? 1 : 0; // it shakes
+    draw_prop_img(f, icon, cx - icon.w / 2 + jig, cy - icon.h / 2, 1);
+}
+
+// A banner's sideways offset over its life (`left` counts down from 2 s): it shoots in from
+// the right, holds, and shoots off to the left.
+static int banner_slide(f32 left, int w) {
+    const f32 t = 2.0f - left;
+    if (t < 0.2f) { f32 u = 1.0f - t / 0.2f; return (int)(u * u * (f32)w); }
+    if (left < 0.2f) { f32 u = 1.0f - left / 0.2f; return -(int)(u * u * (f32)w); }
+    return 0;
+}
+
 static void results_panel(Frame& f, const Race& r, u32 tick, const HudExtra& ex) {
     const Racer& p = r.racers[r.player];
     char buf[40];
@@ -205,7 +428,7 @@ static void results_panel(Frame& f, const Race& r, u32 tick, const HudExtra& ex)
     int w = 232, h = 204;
     int x0 = wide ? 14 : f.w / 2 - w / 2, y0 = 8;
     draw_window(f, x0, y0, w, h, WIN_GLASS);
-    draw_text_c(f, x0 + w / 2, y0 + 6, "RESULTS", rgb(255, 232, 96), 2);
+    draw_headline(f, x0 + w / 2, y0 + 7, "RESULTS", HEAD_GOLD, 1);
     if (r.time_trial) {
         // alone against the clock: the laps, and how the run stands against the ghost
         const Character& c = k_chars[p.ch];
@@ -504,9 +727,10 @@ static void hud_impl(Frame& f, const Race& r, int pi, int slot, u32 tick, const 
             else warn_r = true;
         }
         bool rocket = false;
+        f32 rocket_d = 1e9f; // the nearest one coming for this kart
         for (u32 i = 0; i < r.bombs.len; ++i) {
             const Projectile& b = r.bombs[i];
-            if (b.kind == PK_ROCKET && b.target == pi) rocket = true;
+            if (b.kind == PK_ROCKET && b.target == pi) { rocket = true; rocket_d = mnf(rocket_d, length(b.pos - p.pos)); }
             if ((b.kind == PK_CANNON || b.kind == PK_WAFFLE) && length_sq(b.aim - p.pos) < 50.0f * 50.0f) warn_ahead = true;
         }
         bool on = (tick & 8) != 0;
@@ -515,22 +739,14 @@ static void hud_impl(Frame& f, const Race& r, int pi, int slot, u32 tick, const 
         if (warn_l) { draw_text(f, lx, wy, "<", wc, 3, true); draw_text(f, lx + 20, wy + 3, "!", wc, 2, true); }
         if (warn_r) { draw_text(f, f.w - 22, wy, ">", wc, 3, true); draw_text(f, f.w - 36, wy + 3, "!", wc, 2, true); }
         if (warn_ahead && on) draw_text_c(f, f.w / 2, low ? 34 : 76, "!", wc, 3);
-        if (rocket && on) draw_text_c(f, f.w / 2, low ? f.h - 30 : f.h - 44, "ROCKET!", rgb(255, 64, 48), compact ? 1 : 2);
+        if (rocket) rocket_warning(f, f.w / 2, compact ? 40 : 48, tick, rocket_d, compact); // under the item slot, clear of the kart
     }
 
-    // wrong way, and the tow of a draft
+    // wrong way (a draft shows as air parting round the kart: render.cc)
     if (p.wrong_way > 1.0f && r.phase == RacePhase::Racing) {
         int ay = low ? 30 : 78;
         if (tick & 16) draw_prop_img(f, k_arrow_wrongway, f.w / 2 - 12, ay, 1);
-        draw_text_c(f, f.w / 2, ay + 28, "WRONG WAY", (tick & 8) ? rgb(255, 64, 48) : rgb(255, 232, 96), compact ? 1 : 2);
-    } else if (p.draft > 1.0f && r.phase == RacePhase::Racing && !p.finished) {
-        u32 dc = (tick & 4) ? rgb(160, 240, 255) : rgb(255, 255, 255);
-        int n = (int)((tick / 4) % 3);
-        draw_text_c(f, f.w / 2, f.h - 14, "DRAFT", dc, 1);
-        for (int i = 0; i <= n; ++i) {
-            draw_text(f, f.w / 2 - 26 - i * 6, f.h - 14, ">", dc, 1, true);
-            draw_text(f, f.w / 2 + 21 + i * 6, f.h - 14, "<", dc, 1, true);
-        }
+        draw_headline(f, f.w / 2, ay + 28, "WRONG WAY", (tick & 8) ? HEAD_RED : HEAD_GOLD, compact ? 1 : 2);
     }
 
     // the start lights, then GO; banners
@@ -549,33 +765,22 @@ static void hud_impl(Frame& f, const Race& r, int pi, int slot, u32 tick, const 
     } else if (r.phase == RacePhase::Racing && r.race_time < 1.0f) {
         int rise = r.race_time > 0.7f ? (int)((r.race_time - 0.7f) * 300.0f) : 0; // and lifts away
         if (low) draw_lights(f, 4, f.w / 2 - 20, 32 - rise / 2, 1); else draw_lights(f, 4, f.w / 2 - 40, 40 - rise, 2);
-        if (r.race_time < 0.9f) draw_text_c(f, f.w / 2, low ? 48 : 84, "GO!", (tick & 4) ? rgb(96, 255, 128) : rgb(255, 255, 255), compact ? 3 : 5);
+        if (r.race_time < 0.9f) draw_headline(f, f.w / 2, low ? 48 : 84, "GO!", HEAD_GREEN, 2);
     }
     if (compact) {
         // a split view's banners are its own player's, and small enough for half a screen
-        if (r.final_lap_banner > 0 && p.lap == LAPS && !p.finished) {
-            u32 c = (tick & 8) ? rgb(255, 96, 96) : rgb(255, 232, 96);
-            int bw = text_width("FINAL LAP", 1) + 14, by = low ? 34 : 46;
-            dim_rect(f, f.w / 2 - bw / 2, by, bw, 13, 0.45f);
-            fill_rect(f, f.w / 2 - bw / 2, by, bw, 1, c);
-            fill_rect(f, f.w / 2 - bw / 2, by + 12, bw, 1, c);
-            draw_text_c(f, f.w / 2, by + 3, "FINAL LAP", c, 1);
-        }
+        if (r.final_lap_banner > 0 && p.lap == LAPS && !p.finished)
+            draw_headline(f, f.w / 2 + banner_slide(r.final_lap_banner, f.w), low ? 34 : 46, "FINAL LAP", (tick & 8) ? HEAD_RED : HEAD_FLAME, 1);
         if (p.finished && r.race_time - p.finish_time < 4.0f && !(r.phase == RacePhase::Done && r.done_timer >= 2.5f))
-            draw_text_c(f, f.w / 2, low ? 36 : 56, "FINISH!", (tick & 8) ? rgb(255, 255, 255) : rgb(255, 216, 64), low ? 3 : 2);
+            draw_headline(f, f.w / 2, low ? 36 : 56, "FINISH!", (tick & 8) ? HEAD_GOLD : HEAD_FLAME, low ? 2 : 1);
         return;
     }
-    if (r.final_lap_banner > 0) {
-        u32 c = (tick & 8) ? rgb(255, 96, 96) : rgb(255, 232, 96);
-        int bw = text_width("FINAL LAP", 2) + 20;
-        dim_rect(f, f.w / 2 - bw / 2, 46, bw, 20, 0.45f);
-        fill_rect(f, f.w / 2 - bw / 2, 46, bw, 1, c);
-        fill_rect(f, f.w / 2 - bw / 2, 65, bw, 1, c);
-        draw_text_c(f, f.w / 2, 49, "FINAL LAP", c, 2);
-    }
+    if (r.final_lap_banner > 0)
+        draw_headline(f, f.w / 2 + banner_slide(r.final_lap_banner, f.w), 44, "FINAL LAP", (tick & 8) ? HEAD_RED : HEAD_FLAME, 2);
     if (r.phase == RacePhase::Done && r.done_timer < 2.5f) {
         int sc = f.w >= 360 ? 5 : 4;
-        draw_text_c(f, f.w / 2, 56, "FINISH!", (tick & 8) ? rgb(255, 255, 255) : rgb(255, 216, 64), sc);
+        KV_UNUSED(sc);
+        draw_headline(f, f.w / 2, 60, "FINISH!", (tick & 8) ? HEAD_GOLD : HEAD_FLAME, 2);
         const PropImg& badge = place_badge(p.place);
         if (r.done_timer > 0.5f) draw_prop_img(f, badge, f.w / 2 - badge.w, 100, 2);
     }

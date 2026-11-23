@@ -195,7 +195,7 @@ int ghost_load(int track, int* ch, f32* time, GhostSample* out, int cap) {
     GhostHeader h{};
     int n = 0;
     if (fread(&h, sizeof h, 1, fp) == 1 && !memcmp(h.magic, "SRGH", 4) && h.version == 2 && h.track == track && h.n > 0 && h.n <= cap && h.time > 0) {
-        if (fread(out, sizeof(GhostSample), (size_t)h.n, fp) == (size_t)h.n) { n = h.n; *ch = h.ch & 7; *time = h.time; }
+        if (fread(out, sizeof(GhostSample), (size_t)h.n, fp) == (size_t)h.n) { n = h.n; *ch = h.ch % CHAR_COUNT; *time = h.time; }
     }
     fclose(fp);
     return n;
@@ -295,7 +295,7 @@ void fx_iris(Frame& f, f32 t, int cx, int cy) {
     for (int y = 0; y < f.h; ++y) {
         int yy = (y - cy) * (y - cy);
         for (int x = 0; x < f.w; ++x)
-            if ((x - cx) * (x - cx) + yy > r2) f.px[y * f.w + x] = 0xff000000u;
+            if ((x - cx) * (x - cx) + yy >= r2) f.px[y * f.w + x] = 0xff000000u;
     }
 }
 
@@ -374,13 +374,7 @@ static int draw_wrapped(Frame& f, int x, int y, const char* s, int max_chars, u3
 
 static void title_bar(Frame& f, const char* title, u32 tick) {
     KV_UNUSED(tick);
-    int w = text_width(title, 2) + 28;
-    int x = f.w / 2 - w / 2;
-    dim_rect(f, 0, 3, f.w, 18, 0.55f);
-    fill_rect(f, 0, 3, f.w, 1, rgb(255, 208, 72));
-    fill_rect(f, 0, 20, f.w, 1, rgb(255, 208, 72));
-    KV_UNUSED(x);
-    draw_text_c(f, f.w / 2, 5, title, rgb(255, 232, 96), 2);
+    draw_headline(f, f.w / 2, 6, title, HEAD_GOLD, 1); // the logo's lettering, straight on the backdrop
 }
 
 static void footer_hint(Frame& f, const char* s) {
@@ -411,7 +405,7 @@ void draw_title_overlay(Frame& f, u32 tick) {
     int bob = (int)(2.5f * kv::sin((f32)tick * 0.05f));
     int lx = f.w / 2 - k_logo.w / 2, ly = 14 - drop + bob;
     draw_prop_img(f, k_logo, lx, ly, 1);
-    if (tick > 50 && (tick & 32)) draw_text_c(f, f.w / 2, 104, "PRESS START", rgb(255, 255, 255), 2);
+    if (tick > 50 && (tick & 32)) draw_headline(f, f.w / 2, 106, "PRESS START", HEAD_CHROME, 1);
     if (tick > 50) draw_text_c(f, f.w / 2, 122, "ENTER / START BUTTON", rgb(255, 232, 96), 1);
     dim_rect(f, 0, f.h - 36, f.w, 36, 0.4f);
     fill_rect(f, 0, f.h - 37, f.w, 1, rgb(255, 208, 72));
@@ -506,18 +500,14 @@ void draw_pause(Frame& f, u32 tick, int sel, bool gp) {
     ListView v;
     v.items[0] = "RESUME"; v.items[1] = "RESTART"; v.items[2] = "OPTIONS"; v.items[3] = gp ? "QUIT CUP" : "QUIT";
     v.count = 4; v.sel = sel; v.style = WIN_BLUE;
-    int w = text_width("PAUSED", 3);
-    draw_text_c(f, f.w / 2, 30, "PAUSED", (tick & 32) ? rgb(255, 232, 96) : rgb(255, 255, 255), 3);
-    fill_rect(f, f.w / 2 - w / 2 - 8, 56, w + 16, 1, rgb(255, 208, 72));
+    draw_headline(f, f.w / 2, 30, "PAUSED", HEAD_GOLD, 2);
     list_window(f, tick, v, f.w / 2, 68);
 }
 
 // The options, reached from the pause menu: over the frozen race, like the pause itself.
 void draw_pause_options(Frame& f, u32 tick, const ListView& v) {
     for (int y = 0; y < f.h; ++y) dim_rect(f, 0, y, f.w, 1, (y & 1) ? 0.3f : 0.42f);
-    int w = text_width("OPTIONS", 2);
-    draw_text_c(f, f.w / 2, 10, "OPTIONS", rgb(255, 232, 96), 2);
-    fill_rect(f, f.w / 2 - w / 2 - 8, 28, w + 16, 1, rgb(255, 208, 72));
+    draw_headline(f, f.w / 2, 12, "OPTIONS", HEAD_GOLD, 1);
     list_window(f, tick, v, f.w / 2, 36);
     if (v.hints[v.sel]) draw_wrapped(f, f.w / 2, 36 + v.count * 16 + 22, v.hints[v.sel], (f.w - 24) / 6, rgb(216, 224, 240), 10, true);
     footer_hint(f, "LEFT/RIGHT CHANGE   ESC BACK");
@@ -527,8 +517,7 @@ void draw_pause_options(Frame& f, u32 tick, const ListView& v) {
 void draw_controls(Frame& f, u32 tick, const ControlsView& v) {
     if (v.in_race) { for (int y = 0; y < f.h; ++y) dim_rect(f, 0, y, f.w, 1, (y & 1) ? 0.3f : 0.42f); }
     else menu_backdrop(f, tick, 6);
-    if (v.in_race) draw_text_c(f, f.w / 2, 8, "CONTROLS", rgb(255, 232, 96), 2);
-    else title_bar(f, "CONTROLS", tick);
+    title_bar(f, "CONTROLS", tick);
     static const char* const actions[BIND_ACTIONS] = {"STEER L", "STEER R", "GAS", "BRAKE", "HOP/DRIFT", "ITEM"};
     static const char* const heads[4] = {"ALONE", "2P P1", "2P P2", "PAD"};
     const int w = 244, x0 = f.w / 2 - w / 2, y0 = 30, row = 16;
@@ -578,16 +567,37 @@ static void stat_bar(Frame& f, int x, int y, const char* label, f32 v, f32 lo, f
     }
 }
 
+// A narrower bar for the 4:3 card, where the six stats sit three across.
+static void stat_bar_slim(Frame& f, int x, int y, const char* label, f32 v, f32 lo, f32 hi) {
+    draw_text(f, x, y, label, rgb(176, 200, 255), 1, true);
+    int n = (int)((v - lo) / (hi - lo) * 8.0f + 0.5f);
+    if (n < 1) n = 1;
+    if (n > 8) n = 8;
+    for (int i = 0; i < 8; ++i) {
+        int bx = x + 38 + i * 4;
+        fill_rect(f, bx, y, 4, 7, rgb(16, 16, 24));
+        u32 c = i < n ? (i >= 6 ? rgb(255, 120, 64) : i >= 3 ? rgb(255, 208, 72) : rgb(120, 232, 96)) : rgb(48, 56, 96);
+        fill_rect(f, bx, y, 3, 6, c);
+        if (i < n) fill_rect(f, bx, y, 3, 1, rgb(255, 255, 255));
+    }
+}
+
+static void fav_box(Frame& f, const Character& c, int fx, int y) {
+    draw_text_c(f, fx - 1, y - 1, "FAV", rgb(176, 200, 255), 1);
+    fill_rect(f, fx - 11, y + 8, 20, 20, rgb(16, 16, 24));
+    fill_rect(f, fx - 10, y + 9, 18, 18, rgb(40, 48, 104));
+    if (const PropImg* icon = item_icon(c.favorite)) draw_prop_img(f, *icon, fx - 9, y + 10, 1);
+}
+
+// The highlighted racer's card. tall (16:9): portrait, text and a column of stats, beside the
+// grid. Otherwise (4:3): the kart turning in a box at the left, text beside it, stats beneath.
 static void racer_card(Frame& f, u32 tick, int ch, int x, int y, int w, int h, bool tall) {
-    KV_UNUSED(tick);
     const Character& c = k_chars[ch];
     draw_window(f, x, y, w, h, WIN_BLUE);
-    portrait_box(f, ch, x + 9, y + 9, c.color[0]);
-    bool big_name = !tall && text_width(c.name, 2) <= w - 56;
-    draw_text(f, x + 48, y + 7, c.name, c.color[0], big_name ? 2 : 1, true);
-    draw_text(f, x + 48, y + (big_name ? 24 : 18), c.vehicle, rgb(255, 232, 96), 1, true);
-    int sy;
     if (tall) {
+        portrait_box(f, ch, x + 9, y + 9, c.color[0]);
+        draw_text(f, x + 48, y + 7, c.name, c.color[0], 1, true);
+        draw_text(f, x + 48, y + 18, c.vehicle, rgb(255, 232, 96), 1, true);
         draw_text(f, x + 48, y + 29, "FAVOURITE", rgb(176, 200, 255), 1, true);
         draw_text(f, x + 48, y + 38, item_name(c.favorite), rgb(255, 255, 255), 1, true);
         fill_rect(f, x + w - 31, y + 25, 20, 20, rgb(16, 16, 24));
@@ -596,8 +606,7 @@ static void racer_card(Frame& f, u32 tick, int ch, int x, int y, int w, int h, b
         draw_text(f, x + 12, y + 56, c.bio[0], rgb(232, 232, 240), 1, true);
         draw_text(f, x + 12, y + 67, c.bio[1], rgb(232, 232, 240), 1, true);
         fill_rect(f, x + 8, y + 82, w - 16, 1, rgb(136, 152, 216));
-        sy = y + 92;
-        int sx = x + w / 2 - 44;
+        int sy = y + 92, sx = x + w / 2 - 44;
         stat_bar(f, sx, sy, "SPEED", c.top, 0.92f, 1.08f);
         stat_bar(f, sx, sy + 13, "ACCEL", c.accel, 0.86f, 1.14f);
         stat_bar(f, sx, sy + 26, "TURN", c.turn, 0.92f, 1.12f);
@@ -606,58 +615,72 @@ static void racer_card(Frame& f, u32 tick, int ch, int x, int y, int w, int h, b
         stat_bar(f, sx, sy + 65, "DIRT", c.offroad, -0.05f, 0.7f);
         return;
     }
-    draw_text(f, x + 48, y + 35, c.bio[0], rgb(232, 232, 240), 1, true);
-    draw_text(f, x + 48, y + 44, c.bio[1], rgb(232, 232, 240), 1, true);
-    sy = y + 58;
-    int sx = x + 9;
-    stat_bar(f, sx, sy, "SPEED", c.top, 0.92f, 1.08f);
-    stat_bar(f, sx, sy + 10, "ACCEL", c.accel, 0.86f, 1.14f);
-    stat_bar(f, sx, sy + 20, "TURN", c.turn, 0.92f, 1.12f);
-    stat_bar(f, sx + 96, sy, "WEIGHT", c.weight, 0.5f, 1.7f);
-    stat_bar(f, sx + 96, sy + 10, "DRIFT", c.charge * c.turbo, 0.85f, 1.4f);
-    stat_bar(f, sx + 96, sy + 20, "DIRT", c.offroad, -0.05f, 0.7f);
-    // the favourite item, down the right edge
-    int fx = x + w - 22;
-    draw_text_c(f, fx - 1, sy - 1, "FAV", rgb(176, 200, 255), 1);
-    fill_rect(f, fx - 11, sy + 8, 20, 20, rgb(16, 16, 24));
-    fill_rect(f, fx - 10, sy + 9, 18, 18, rgb(40, 48, 104));
-    if (const PropImg* icon = item_icon(c.favorite)) draw_prop_img(f, *icon, fx - 9, sy + 10, 1);
+    { // the kart on its turntable, filling its box
+        int cx = x + 40, by = y + 62;
+        fill_rect(f, x + 7, y + 7, 66, 66, rgb(16, 16, 24));
+        fill_rect(f, x + 8, y + 8, 64, 64, rgb(56, 32, 104));
+        for (int yy = 0; yy < 64; yy += 2) fill_rect(f, x + 8, y + 8 + yy, 64, 1, rgb(64, 40, 120));
+        for (int i = 0; i < 5; ++i) {
+            int hw = 28 - i * i;
+            fill_rect(f, cx - hw, by - 5 + i, hw * 2, 1, rgb(24, 16, 56));
+            fill_rect(f, cx - hw, by + 5 - i, hw * 2, 1, rgb(24, 16, 56));
+        }
+        draw_kart_icon(f, ch, (int)(tick / 5), cx - 32, by - 54, 2);
+    }
+    draw_text(f, x + 80, y + 7, c.name, c.color[0], text_width(c.name, 2) <= w - 116 ? 2 : 1, true);
+    draw_text(f, x + 80, y + 24, c.vehicle, rgb(255, 232, 96), 1, true);
+    char bio[96];
+    bio[0] = 0;
+    ui_cat(bio, sizeof bio, c.bio[0]); ui_cat(bio, sizeof bio, " "); ui_cat(bio, sizeof bio, c.bio[1]);
+    draw_wrapped(f, x + 80, y + 36, bio, 26, rgb(232, 232, 240), 9, false);
+    fav_box(f, c, x + w - 20, y + 5);
+    int sx = x + 10, sy = y + 76;
+    stat_bar_slim(f, sx, sy, "SPEED", c.top, 0.92f, 1.08f);
+    stat_bar_slim(f, sx, sy + 10, "WEIGHT", c.weight, 0.5f, 1.7f);
+    stat_bar_slim(f, sx + 76, sy, "ACCEL", c.accel, 0.86f, 1.14f);
+    stat_bar_slim(f, sx + 76, sy + 10, "DRIFT", c.charge * c.turbo, 0.85f, 1.4f);
+    stat_bar_slim(f, sx + 152, sy, "TURN", c.turn, 0.92f, 1.12f);
+    stat_bar_slim(f, sx + 152, sy + 10, "DIRT", c.offroad, -0.05f, 0.7f);
 }
+
+// The roster grid is six across in 4:3 (the full width, two rows of twelve) and four across in
+// 16:9 (beside the card). A short last row is centred.
+int racer_cols(bool wide) { return wide ? 4 : 6; }
 
 void draw_racer_select(Frame& f, u32 tick, int sel, int player, const int* picked, int npicked) {
     menu_backdrop(f, tick, 1);
     static const char* const titles[5] = {"CHOOSE YOUR RACER", "PLAYER 1 RACER", "PLAYER 2 RACER", "PLAYER 3 RACER", "PLAYER 4 RACER"};
     title_bar(f, titles[player < 0 || player > 4 ? 0 : player], tick);
     bool wide = f.w >= 360;
-    const int cell = 40;
-    int gx = wide ? 14 : 6, gy = 25;
-    for (int i = 0; i < RACERS; ++i) {
-        int x = gx + (i % 4) * cell, y = gy + (i / 4) * cell;
+    const int cols = racer_cols(wide), rows = (CHAR_COUNT + cols - 1) / cols;
+    const int cell = wide && rows > 2 ? 36 : 40, pad = (cell - 32) / 2;
+    int gw = cols * cell, gx = wide ? 14 + (160 - gw) / 2 : (f.w - gw) / 2, gy = 25;
+    int selx = 0, sely = 0;
+    for (int i = 0; i < CHAR_COUNT; ++i) {
+        int in_row = i / cols == rows - 1 ? CHAR_COUNT - (rows - 1) * cols : cols;
+        int x = gx + (cols - in_row) * cell / 2 + (i % cols) * cell, y = gy + (i / cols) * cell;
         bool on = i == sel;
+        if (on) { selx = x; sely = y; }
         u32 rim = on ? ((tick & 8) ? rgb(255, 255, 255) : rgb(255, 216, 64)) : shade(k_chars[i].color[0], 0.7f);
         fill_rect(f, x + 1, y + 1, cell - 2, cell - 2, rgb(16, 16, 24));
-        fill_rect(f, x + 2, y + 2, cell - 4, cell - 4, rim);
-        fill_rect(f, x + 4, y + 4, cell - 8, cell - 8, shade(k_chars[i].color[0], on ? 0.5f : 0.28f));
-        draw_prop_img(f, k_portrait[i], x + 4, y + 4, 1);
-        if (!on) dim_rect(f, x + 4, y + 4, cell - 8, cell - 8, 0.72f);
+        fill_rect(f, x + pad - 2, y + pad - 2, 36, 36, rim);
+        fill_rect(f, x + pad, y + pad, 32, 32, shade(k_chars[i].color[0], on ? 0.5f : 0.28f));
+        draw_prop_img(f, k_portrait[i], x + pad, y + pad, 1);
+        if (!on) dim_rect(f, x + pad, y + pad, 32, 32, 0.72f);
         for (int q = 0; q < npicked && picked; ++q)
             if (picked[q] == i) { // an earlier player's pick: marked, and not to be had twice
                 char tag[3] = {(char)('1' + q), 'P', 0};
-                dim_rect(f, x + 4, y + 4, cell - 8, cell - 8, 0.45f);
-                fill_rect(f, x + 4, y + cell - 14, 15, 10, rgb(16, 16, 24));
-                draw_text(f, x + 6, y + cell - 12, tag, rgb(255, 232, 96), 1, false);
+                dim_rect(f, x + pad, y + pad, 32, 32, 0.45f);
+                fill_rect(f, x + pad, y + pad + 22, 15, 10, rgb(16, 16, 24));
+                draw_text(f, x + pad + 2, y + pad + 24, tag, rgb(255, 232, 96), 1, false);
             }
     }
-    {
-        int x = gx + (sel % 4) * cell, y = gy + (sel / 4) * cell;
-        draw_cursor(f, x - 4, y + 15, tick);
-    }
-    // the highlighted racer's kart, turning on a stage: beside the grid, or under it in 16:9
-    int kx = wide ? gx : gx + 4 * cell + 4, ky = wide ? gy + 2 * cell + 4 : gy;
-    int kw = wide ? 4 * cell : 256 - 6 - kx, kh = wide ? f.h - 17 - ky : 2 * cell;
-    draw_window(f, kx, ky, kw, kh, WIN_PURPLE);
-    {
-        int cx = kx + kw / 2, by = ky + kh - 14;
+    draw_cursor(f, selx - 4, sely + cell / 2 - 5, tick);
+    int below = gy + rows * cell + 4;
+    if (wide) { // the kart turning on a stage under the grid, the card beside both
+        int kx = 14, kw = 160, kh = f.h - 17 - below;
+        draw_window(f, kx, below, kw, kh, WIN_PURPLE);
+        int cx = kx + kw / 2, by = below + kh - 14;
         for (int i = 0; i < 5; ++i) { // an oval turntable
             int hw = 30 - i * i;
             fill_rect(f, cx - hw, by - 5 + i, hw * 2, 1, rgb(24, 16, 56));
@@ -665,9 +688,8 @@ void draw_racer_select(Frame& f, u32 tick, int sel, int player, const int* picke
         }
         fill_rect(f, cx - 31, by - 1, 62, 3, rgb(24, 16, 56));
         draw_kart_icon(f, sel, (int)(tick / 5), cx - 32, by - 54, 2);
-    }
-    if (wide) racer_card(f, tick, sel, gx + 4 * cell + 6, gy, f.w - 14 - (gx + 4 * cell + 6), f.h - 17 - gy, true);
-    else racer_card(f, tick, sel, 6, gy + 2 * cell + 4, 244, 98, false);
+        racer_card(f, tick, sel, 180, gy, f.w - 14 - 180, f.h - 17 - gy, true);
+    } else racer_card(f, tick, sel, 6, below, 244, 98, false);
     footer_hint(f, "ARROWS CHOOSE   ENTER OK   ESC BACK");
 }
 
@@ -716,11 +738,39 @@ void draw_track_select(Frame& f, u32 tick, const TrackSelectView& v) {
         draw_text_r(f, tx + tw, ty + 12, buf, rgb(255, 232, 96), 1);
         draw_text(f, tx, ty + 22, (tick & 16) ? "<  NEW TRACK  >" : " < NEW TRACK > ", rgb(160, 232, 255), 1, true);
     } else record_lines(f, tx, ty + 12, tw, c);
-    // the blurb
+    // the track's picture, and whose home it is
+    auto picture = [&](int px, int py) {
+        fill_rect(f, px - 2, py - 2, 68, 44, rgb(16, 16, 24));
+        fill_rect(f, px - 1, py - 1, 66, 42, rgb(136, 152, 216));
+        if (c.art >= 0) draw_prop_img(f, k_track_art[c.art], px, py, 1);
+        else { // a generated track has no picture: a question mark on the theme's night sky
+            fill_rect(f, px, py, 64, 40, rgb(24, 40, 72));
+            for (int yy = 0; yy < 40; yy += 4) fill_rect(f, px, py + yy, 64, 1, rgb(32, 52, 92));
+            draw_text(f, px + 24, py + 6, "?", (tick & 16) ? rgb(160, 232, 255) : rgb(255, 232, 96), 4, true);
+        }
+    };
+    auto home = [&](int hx, int hy) {
+        if (c.home < 0) return;
+        const Character& hc = k_chars[c.home];
+        fill_rect(f, hx, hy, 16, 15, shade(hc.color[0], 0.45f));
+        draw_img_half(f, k_portrait[c.home], hx, hy - 1);
+        draw_text(f, hx + 20, hy - 1, "HOME OF", rgb(176, 200, 255), 1, true);
+        draw_text(f, hx + 20, hy + 8, hc.name, hc.color[0], 1, true);
+    };
     int by = ly + lh + 4, bh = f.h - 15 - by;
     draw_window(f, lx, by, f.w - 2 * lx, bh, WIN_GLASS);
-    if (!wide) draw_text_c(f, f.w / 2, by + 7, c.name, rgb(255, 232, 96), 1);
-    draw_wrapped(f, f.w / 2, by + (wide ? bh / 2 - 4 : 19), c.blurb, (f.w - 2 * lx - 16) / 6, rgb(232, 232, 240), 10, true);
+    if (wide) { // the picture under the map, the home racer beside it; the blurb alone below
+        picture(mx, my + ms + 10);
+        home(tx, my + ms + 22);
+        draw_wrapped(f, f.w / 2, by + bh / 2 - 4, c.blurb, (f.w - 2 * lx - 16) / 6, rgb(232, 232, 240), 10, true);
+    } else {    // 4:3: the picture at the left of the bottom window, name and blurb beside it
+        int py = by + (bh - 40) / 2, bx = lx + 80;
+        picture(lx + 8, py);
+        draw_text(f, bx, py + 1, c.name, rgb(255, 232, 96), 1, true);
+        int lines = draw_wrapped(f, bx, py + 13, c.blurb, (f.w - lx - 8 - bx) / 6, rgb(232, 232, 240), 10, false);
+        (void)lines;
+        home(tx, ly + lh - 19); // in the card, under the records
+    }
     footer_hint(f, v.random ? "< > NEW TRACK   ENTER RACE   ESC BACK" : "ENTER RACE   ESC BACK");
 }
 

@@ -72,8 +72,10 @@ struct GrandPrix {
     bool active = false;
     bool assisted = false;        // the autopilot drove: no cup record
     int  cup = 0, race = 0;       // race: 0..3, the one being run
-    int  points[RACERS] = {};     // by character
-    int  last_place[RACERS] = {}; // by character: the placing in the last race
+    int  lineup[RACERS] = {};         // the cup's eight characters, the same for all four races
+    int  rivals[RACERS] = {};         // the CPU ones among them, as race_init wants them
+    int  points[CHAR_COUNT] = {};     // by character
+    int  last_place[CHAR_COUNT] = {}; // by character: the placing in the last race
 };
 
 struct Game {
@@ -127,7 +129,10 @@ struct Game {
     bool       frame_dirty = false;     // a tick has drawn since the picture was last sent to the GPU
     bool       hit[(u32)Key::Count] = {}; // keys pressed this tick (from KeyDown events, so no tap is missed)
     u32        hit_pad = 0;
-    u8         stick_held = 0;   // which ways the left stick was pushed last tick (menu navigation)
+    u8         stick_held[KV_MAX_GAMEPADS] = {}; // by pad: which ways its left stick was pushed last tick (menu navigation)
+    // who works the menus: player one's pad when playing alone (the pad that pressed start on the
+    // title, -1 none), and the pause menu's owner (the pad that paused, -1 the keyboard)
+    int        p1_pad = -1, pause_by = -1;
     // two players
     int        players = 1;      // how many are playing (1..4)
     int        pick = 0;         // racer select: which player is choosing
@@ -166,14 +171,23 @@ static_assert((int)PadButton::South == 0 && (int)PadButton::West == 2 && (int)Pa
               "settings_default_binds: PadButton numbers moved");
 
 // ---- input ----------------------------------------------------------------------------------
+// A menu belongs to one player, so its Keys may be narrowed to that player's pads (`pads`, a bit
+// per pad slot) and to the keyboard or not (`kb`). Holding keys down (`down`) is not narrowed:
+// that is driving, which race_controls shares out itself.
 struct Keys {
     const Input* in;
     Game* g;
+    u32  pads = ~0u;
+    bool kb = true;
     bool down(Key k) const { return in->sampled.down(k); }
-    bool pressed(Key k) const { return g->hit[(u32)k]; }
+    bool pressed(Key k) const { return kb && g->hit[(u32)k]; }
     const GamepadState* pad() const { return in->sampled.pad(); }
     bool pad_down(PadButton b) const { const GamepadState* p = pad(); return p && p->down(b); }
-    bool pad_pressed(PadButton b) const { return (g->hit_pad >> (u32)b) & 1u; }
+    bool pad_pressed(PadButton b) const {
+        if (pads == ~0u) return (g->hit_pad >> (u32)b) & 1u;
+        for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) if (((pads >> i) & 1u) && ((g->hit_pads[i] >> (u32)b) & 1u)) return true;
+        return false;
+    }
     bool confirm() const { return pressed(Key::Enter) || pressed(Key::Space) || pad_pressed(PadButton::South) || pad_pressed(PadButton::Start); }
     bool back() const { return pressed(Key::Escape) || pad_pressed(PadButton::East); }
     bool left() const { return pressed(Key::Left) || pad_pressed(PadButton::DpadLeft); }
@@ -215,40 +229,101 @@ static void key_controls(Controls& c, const Keys& k, const u16* bind) {
 //     poses as a gamepad is never handed out this way.
 //   keyboard: that player's keys and nothing else.
 //   a named pad: that pad and nothing else (this is how an analog keyboard's pad mode is used).
-Controls race_controls(const Keys& k, int who, int of = 1) {
-    Controls c;
-    const Settings& set = k.g->set;
-    const GamepadState* pads = k.in->sampled.pads;
+struct Devices {
+    u32 pads = 0;     // a bit per pad slot
+    u32 profiles = 0; // a bit per key profile (Settings::keys)
+};
+Devices player_devices(const Game& g, const Input* in, int who, int of) {
+    Devices d;
+    const Settings& set = g.set;
+    const GamepadState* pads = in->sampled.pads;
     int all[KV_MAX_GAMEPADS], nall = 0; // every connected pad, in slot order: what "pad n" counts
     for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) if (pads[i].connected) all[nall++] = (int)i;
     if (who == 0) {
-        key_controls(c, k, set.keys[0]); key_controls(c, k, set.keys[1]);
-        for (int i = 0; i < nall; ++i) if (!pad_is_keyboard(pads[all[i]].native)) pad_controls(c, pads[all[i]], k.g->hit_pads[all[i]], set.pad);
-        c.steer = clampf(c.steer, -1.0f, 1.0f);
-        return c;
+        d.profiles = 3; // its own keys, and player one's as well
+        for (int i = 0; i < nall; ++i) if (!pad_is_keyboard(pads[all[i]].native)) d.pads |= 1u << all[i];
+        return d;
     }
     int dev = set.dev[who - 1];
     if (dev >= 2 && dev - 2 >= nall) dev = 0; // the pad it named is not there: fall back
     if (dev == 1 && who > 2) dev = 0;         // only players one and two have keys
-    if (dev >= 2) { int s = all[dev - 2]; pad_controls(c, pads[s], k.g->hit_pads[s], set.pad); return c; }
-    if (who <= 2) key_controls(c, k, set.keys[who]);
-    c.steer = clampf(c.steer, -1.0f, 1.0f);
-    if (dev == 1) return c;
+    if (dev >= 2) { d.pads = 1u << all[dev - 2]; return d; }
+    if (who <= 2) d.profiles = 1u << who;
+    if (dev == 1) return d;
     // automatic: the pads nobody named, among the players who left it to the game
     bool claimed[KV_MAX_GAMEPADS] = {};
     int autos = 0, my_rank = 0;
     for (int p = 0; p < of; ++p) {
-        int d = set.dev[p];
-        if (d >= 2 && d - 2 < nall) { claimed[d - 2] = true; continue; }
-        if (d == 1 && p < 2) continue;
+        int dp = set.dev[p];
+        if (dp >= 2 && dp - 2 < nall) { claimed[dp - 2] = true; continue; }
+        if (dp == 1 && p < 2) continue;
         if (p == who - 1) my_rank = autos;
         ++autos;
     }
     int free_pads[KV_MAX_GAMEPADS], nfree = 0;
     for (int i = 0; i < nall; ++i) if (!claimed[i] && !pad_is_keyboard(pads[all[i]].native)) free_pads[nfree++] = all[i];
+    // the pad that started the game from the title goes first, so player one keeps it if player one gets a pad
+    for (int i = 1; i < nfree; ++i) if (free_pads[i] == g.p1_pad) { for (int m = i; m > 0; --m) free_pads[m] = free_pads[m - 1]; free_pads[0] = g.p1_pad; break; }
     int j = my_rank - (autos - nfree);
-    if (j >= 0 && j < nfree) pad_controls(c, pads[free_pads[j]], k.g->hit_pads[free_pads[j]], set.pad);
+    if (j >= 0 && j < nfree) d.pads = 1u << free_pads[j];
+    return d;
+}
+
+// `who`: 0 the only player (their own keys, player one's as well, and every real pad), else
+// 1..4 of `of` players sharing the screen, each driving with what the settings say:
+//   automatic: keys for players one and two, and a pad if there are enough. Pads go to the
+//     last automatic players first, since three and four have nothing else; a keyboard that
+//     poses as a gamepad is never handed out this way.
+//   keyboard: that player's keys and nothing else.
+//   a named pad: that pad and nothing else (this is how an analog keyboard's pad mode is used).
+Controls race_controls(const Keys& k, int who, int of = 1) {
+    Controls c;
+    const Devices d = player_devices(*k.g, k.in, who, of);
+    for (int p = 0; p < BIND_PROFILES; ++p) if ((d.profiles >> p) & 1u) key_controls(c, k, k.g->set.keys[p]);
+    c.steer = clampf(c.steer, -1.0f, 1.0f);
+    for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) if ((d.pads >> i) & 1u) pad_controls(c, k.in->sampled.pads[i], k.g->hit_pads[i], k.g->set.pad);
+    c.steer = clampf(c.steer, -1.0f, 1.0f);
     return c;
+}
+
+// ---- who works the menus --------------------------------------------------------------------
+// One player's menu: their keys and pads. A player with nothing connected leaves it to everyone,
+// so nobody is shut out of a screen.
+Keys keys_of(const Keys& k, int who, int of) {
+    const Devices d = player_devices(*k.g, k.in, who, of);
+    Keys m = k;
+    m.pads = d.pads;
+    m.kb = d.profiles != 0;
+    if (!m.pads && !m.kb) { m.pads = ~0u; m.kb = true; }
+    return m;
+}
+
+// Player one, who has every menu but racer select and pause. With others playing, that is
+// player one's own keys and pad; alone, the keyboard and the pad that started from the title
+// (or the pad the settings name for player one, or else the first pad).
+Keys player_one(const Keys& k) {
+    const Game& g = *k.g;
+    if (g.players > 1) return keys_of(k, 1, g.players);
+    const GamepadState* pads = k.in->sampled.pads;
+    int all[KV_MAX_GAMEPADS], nall = 0;
+    for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) if (pads[i].connected) all[nall++] = (int)i;
+    Keys m = k;
+    m.kb = true;
+    m.pads = 0;
+    const int dev = g.set.dev[0];
+    if (dev >= 2 && dev - 2 < nall) m.pads = 1u << all[dev - 2];
+    else if (g.p1_pad >= 0 && g.p1_pad < (int)KV_MAX_GAMEPADS && pads[g.p1_pad].connected) m.pads = 1u << g.p1_pad;
+    else for (int i = 0; i < nall; ++i) if (!pad_is_keyboard(pads[all[i]].native)) { m.pads = 1u << all[i]; break; }
+    return m;
+}
+
+// The pause menu: whoever paused (a pad gone missing hands it to everyone).
+Keys pauser(const Keys& k) {
+    const Game& g = *k.g;
+    Keys m = k;
+    if (g.pause_by < 0) { m.pads = 0; m.kb = true; }
+    else if (g.pause_by < (int)KV_MAX_GAMEPADS && k.in->sampled.pads[g.pause_by].connected) { m.pads = 1u << g.pause_by; m.kb = false; }
+    return m;
 }
 
 // ---- tracks ---------------------------------------------------------------------------------
@@ -305,6 +380,8 @@ TrackCard track_card(const Game& g, int index) {
     c.name = def.name;
     c.blurb = def.blurb ? def.blurb : "";
     c.theme = k_themes[def.theme].name;
+    c.art = index < TRACK_ART_COUNT ? index : -1;
+    c.home = home_racer(def);
     if (index < REC_TRACKS) {
         c.mini = g.mini_ok[index] ? g.mini[index] : nullptr;
         c.length = g.mini_len[index];
@@ -342,7 +419,21 @@ void start_race(Game& g, Allocator* alloc) {
         seed = cup_race_seed(g.cup_seed, g.gp.race);
     } else g.cur_track = g.sel_track < k_track_count ? g.sel_track : -1;
     int chars[4] = {g.sel_char, g.sel_chars[1], g.sel_chars[2], g.sel_chars[3]};
-    race_init(g.race, g.cur_track >= 0 ? k_tracks[g.cur_track] : track_generate(seed, g.race_gen), g.sel_char, false, alloc, g.players, chars);
+    const TrackDef& def = g.cur_track >= 0 ? k_tracks[g.cur_track] : track_generate(seed, g.race_gen);
+    // who else is racing: drawn afresh for a single race, with the track's own racer always
+    // among them; a cup keeps the eight it started with
+    int rivals[RACERS] = {};
+    if (!g.gp.active) race_pick_rivals((u64)g.tick * 2654435761u + seed, chars, g.players, home_racer(def), rivals);
+    else {
+        if (g.gp.race == 0) {
+            race_pick_rivals((u64)g.tick * 2654435761u + (u64)g.gp.cup, chars, g.players, -1, g.gp.rivals);
+            int n = RACERS - g.players;
+            for (int i = 0; i < n; ++i) g.gp.lineup[i] = g.gp.rivals[i];
+            for (int i = 0; i < g.players; ++i) g.gp.lineup[n + i] = chars[i];
+        }
+        for (int i = 0; i < RACERS; ++i) rivals[i] = g.gp.rivals[i];
+    }
+    race_init(g.race, def, g.sel_char, false, alloc, g.players, chars, rivals);
     if (g.time_trial && !g.gp.active && g.cur_track >= 0) {
         if (g.ghost_track != g.cur_track) { // the track's ghost, from disk
             g.ghost_track = g.cur_track;
@@ -403,7 +494,7 @@ void race_finished(Game& g) {
 // ---- grand prix -----------------------------------------------------------------------------
 // The order of the table: points, then the better place in the last race.
 void gp_order(const GrandPrix& gp, const int* points, int* order) {
-    for (int i = 0; i < RACERS; ++i) order[i] = i;
+    for (int i = 0; i < RACERS; ++i) order[i] = gp.lineup[i];
     for (int a = 1; a < RACERS; ++a)
         for (int b = a; b > 0; --b) {
             int x = order[b], y = order[b - 1];
@@ -417,8 +508,8 @@ void setup_standings(Game& g, Allocator* alloc) {
     GrandPrix& gp = g.gp;
     StandingsView& v = g.sv;
     v = StandingsView{};
-    int before[RACERS], gain[RACERS] = {};
-    for (int c = 0; c < RACERS; ++c) before[c] = gp.points[c];
+    int before[CHAR_COUNT], gain[CHAR_COUNT] = {};
+    for (int c = 0; c < CHAR_COUNT; ++c) before[c] = gp.points[c];
     int old_order[RACERS];
     gp_order(gp, before, old_order); // by the points and placing before this race
     for (int i = 0; i < RACERS; ++i) {
@@ -517,8 +608,9 @@ bool nav(const Keys& k, int& sel, int count) {
 }
 
 const char* song_name(int song) {
-    static const char* const k[] = {"TITLE", "PARK", "DUNE", "FROST", "CASTLE", "PIRATE", "JUNGLE", "CYBER", "RESULTS", "MENU", "FINISH", "TROPHY", "KITCHEN"};
-    return song >= 0 && song < (int)(sizeof k / sizeof k[0]) ? k[song] : "SONG";
+    static const char* const k[] = {"TITLE", "PARK", "DUNE", "FROST", "CASTLE", "PIRATE", "JUNGLE", "CYBER", "RESULTS", "MENU", "FINISH", "TROPHY", "KITCHEN", "SEWER", "CIRCUIT", "SPACE", "HAUNT"};
+    static_assert(sizeof k / sizeof k[0] == SONG_COUNT, "name every song");
+    return song >= 0 && song < SONG_COUNT ? k[song] : "SONG";
 }
 
 // ---- the tick -------------------------------------------------------------------------------
@@ -745,22 +837,21 @@ void sprocket_tick(TickContext& ctx) {
     for (const KeyDown& e : ctx.received<KeyDown>()) if (!e.repeat && (u32)e.key < (u32)Key::Count) g.hit[(u32)e.key] = true;
     for (const PadButtonDown& e : ctx.received<PadButtonDown>()) { g.hit_pad |= 1u << (u32)e.button; if (e.pad < KV_MAX_GAMEPADS) g.hit_pads[e.pad] |= 1u << (u32)e.button; }
 #endif
-    // the left stick also works the menus: a push past half way counts as one D-pad press
-    if (input->sampled.pad()) {
-        u8 now = 0; // any pad's stick
-        for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) {
-            const GamepadState& pad = input->sampled.pads[i];
-            if (!pad.connected) continue;
+    // the left stick also works the menus: a push past half way counts as one D-pad press (on that pad)
+    for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) {
+        const GamepadState& pad = input->sampled.pads[i];
+        u8 now = 0;
+        if (pad.connected) {
             f32 lx = pad.axes[(u32)PadAxis::LeftX], ly = pad.axes[(u32)PadAxis::LeftY];
-            now |= (u8)((lx < -0.55f ? 1 : 0) | (lx > 0.55f ? 2 : 0) | (ly < -0.55f ? 4 : 0) | (ly > 0.55f ? 8 : 0));
+            now = (u8)((lx < -0.55f ? 1 : 0) | (lx > 0.55f ? 2 : 0) | (ly < -0.55f ? 4 : 0) | (ly > 0.55f ? 8 : 0));
         }
-        u8 fresh = (u8)(now & ~g.stick_held);
-        if (fresh & 1) g.hit_pad |= 1u << (u32)PadButton::DpadLeft;
-        if (fresh & 2) g.hit_pad |= 1u << (u32)PadButton::DpadRight;
-        if (fresh & 4) g.hit_pad |= 1u << (u32)PadButton::DpadUp;
-        if (fresh & 8) g.hit_pad |= 1u << (u32)PadButton::DpadDown;
-        g.stick_held = now;
-    } else g.stick_held = 0;
+        u8 fresh = (u8)(now & ~g.stick_held[i]);
+        u32 bits = ((fresh & 1) ? 1u << (u32)PadButton::DpadLeft : 0u) | ((fresh & 2) ? 1u << (u32)PadButton::DpadRight : 0u) |
+                   ((fresh & 4) ? 1u << (u32)PadButton::DpadUp : 0u) | ((fresh & 8) ? 1u << (u32)PadButton::DpadDown : 0u);
+        g.hit_pads[i] |= bits;
+        g.hit_pad |= bits;
+        g.stick_held[i] = now;
+    }
 
     if (!g.started) {
         g.started = true;
@@ -817,8 +908,8 @@ void sprocket_tick(TickContext& ctx) {
         // testing: SPROCKET_TRACK=n races track n straight away (n = track count: random)
         if (const char* tr = getenv("SPROCKET_TRACK")) {
             g.sel_track = clampi(atoi(tr), 0, k_track_count);
-            if (const char* ch = getenv("SPROCKET_CHAR")) g.sel_char = clampi(atoi(ch), 0, RACERS - 1);
-            if (const char* tp = getenv("SPROCKET_PLAYERS")) { g.players = clampi(atoi(tp), 1, 4); for (int i = 1; i < 4; ++i) g.sel_chars[i] = (g.sel_char + 1 + i * 2) % RACERS; }
+            if (const char* ch = getenv("SPROCKET_CHAR")) g.sel_char = clampi(atoi(ch), 0, CHAR_COUNT - 1);
+            if (const char* tp = getenv("SPROCKET_PLAYERS")) { g.players = clampi(atoi(tp), 1, 4); for (int i = 1; i < 4; ++i) g.sel_chars[i] = (g.sel_char + 1 + i * 2) % CHAR_COUNT; }
             if (const char* sp = getenv("SPROCKET_SPLIT")) g.split_rows = sp[0] == 'h';
             start_race(g, g.fb.alloc);
             g.state = State::Racing;
@@ -927,6 +1018,17 @@ void sprocket_tick(TickContext& ctx) {
     if (g.tr.active) {
         for (u32 i = 0; i < (u32)Key::Count; ++i) g.hit[i] = false;
         g.hit_pad = 0;
+        for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) g.hit_pads[i] = 0;
+    }
+    // each screen listens only to the player whose it is (see player_one); the race itself, the
+    // global keys above and picking a binding hear everyone
+    const Keys all_keys = k;
+    switch (g.state) {
+    case State::Boot: case State::Title: break;  // anyone may start; whoever does is player one
+    case State::SelectRacer: k = g.players > 1 ? keys_of(all_keys, g.pick + 1, g.players) : player_one(all_keys); break;
+    case State::Paused: case State::PauseOptions: k = pauser(all_keys); break;
+    case State::Controls: k = g.ctl_in_race ? pauser(all_keys) : player_one(all_keys); break;
+    default: k = player_one(all_keys); break;
     }
 
     g.frame.w = g.wide ? FB_W169 : FB_W43;
@@ -963,7 +1065,13 @@ void sprocket_tick(TickContext& ctx) {
         }
         draw_world(f, g.race);
         draw_title_overlay(f, g.title_t);
-        if (k.confirm()) { snd_sfx(SFX_MENU_OK); begin(g, State::Mode); }
+        if (k.confirm()) {
+            snd_sfx(SFX_MENU_OK);
+            g.p1_pad = -1; // the keyboard; else the pad that pressed
+            for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i)
+                if ((g.hit_pads[i] >> (u32)PadButton::South & 1u) || (g.hit_pads[i] >> (u32)PadButton::Start & 1u)) { g.p1_pad = (int)i; break; }
+            begin(g, State::Mode);
+        }
 #if defined(SPROCKET_SDL)
         else if (k.pressed(Key::Escape)) g.quit = true;
 #else
@@ -1144,9 +1252,17 @@ void sprocket_tick(TickContext& ctx) {
         int picked[4] = {g.sel_char, g.sel_chars[1], g.sel_chars[2], g.sel_chars[3]};
         auto taken = [&](int c) { for (int q = 0; q < g.pick; ++q) if (picked[q] == c) return true; return false; };
         if (k.left() || k.right() || k.up() || k.dn()) snd_sfx(SFX_MENU_MOVE);
-        if (k.left()) sel = (sel & 4) | ((sel + 3) & 3);
-        if (k.right()) sel = (sel & 4) | ((sel + 1) & 3);
-        if (k.up() || k.dn()) sel = (sel + 4) % RACERS;
+        { // the grid: left and right wrap within a row, up and down within a column
+            const int cols = racer_cols(f.w >= 360), rows = (CHAR_COUNT + cols - 1) / cols;
+            int row = sel / cols, col = sel % cols;
+            int in_row = row == rows - 1 ? CHAR_COUNT - row * cols : cols;
+            if (k.left()) col = (col + in_row - 1) % in_row;
+            if (k.right()) col = (col + 1) % in_row;
+            if (k.up()) row = (row + rows - 1) % rows;
+            if (k.dn()) row = (row + 1) % rows;
+            sel = row * cols + col;
+            if (sel >= CHAR_COUNT) sel = CHAR_COUNT - 1; // a short last row
+        }
         draw_racer_select(f, g.tick, sel, g.players > 1 ? g.pick + 1 : 0, picked, g.pick);
         if (k.confirm()) {
             if (taken(sel)) snd_sfx(SFX_WALL);
@@ -1155,7 +1271,7 @@ void sprocket_tick(TickContext& ctx) {
                 picked[g.pick] = sel;
                 ++g.pick;
                 int& next = g.sel_chars[g.pick];
-                for (int tries = 0; tries < RACERS && taken(next); ++tries) next = (next + 1) % RACERS;
+                for (int tries = 0; tries < CHAR_COUNT && taken(next); ++tries) next = (next + 1) % CHAR_COUNT;
             } else {
                 snd_sfx(SFX_MENU_OK);
                 if (g.sel_mode == 0) begin(g, State::SelectCup, Act::EnterCup);
@@ -1223,9 +1339,9 @@ void sprocket_tick(TickContext& ctx) {
         const bool uncovering = g.tr.active && !g.tr.out;
         if (g.race.humans > 1) {
             Controls more[3];
-            for (int hu = 1; hu < g.race.humans; ++hu) more[hu - 1] = race_controls(k, hu + 1, g.race.humans);
-            if (!uncovering) race_tick(g.race, race_controls(k, 1, g.race.humans), race_dt, more);
-        } else if (!uncovering) race_tick(g.race, race_controls(k, 0), race_dt);
+            for (int hu = 1; hu < g.race.humans; ++hu) more[hu - 1] = race_controls(all_keys, hu + 1, g.race.humans);
+            if (!uncovering) race_tick(g.race, race_controls(all_keys, 1, g.race.humans), race_dt, more);
+        } else if (!uncovering) race_tick(g.race, race_controls(all_keys, 0), race_dt);
         bool done = g.race.phase == RacePhase::Done;
         if (done && !g.done_seen) { g.done_seen = true; race_finished(g); }
         bool results = done && g.race.done_timer >= 2.5f;
@@ -1246,7 +1362,9 @@ void sprocket_tick(TickContext& ctx) {
                 else g.sel_track = (g.sel_track + 1) % k_track_count;
                 begin(g, State::Racing, Act::StartRace, Fx::Iris, 16);
             } else begin(g, State::Mode);
-        } else if (!done && (k.pressed(Key::Escape) || k.pad_pressed(PadButton::Start))) {
+        } else if (!done && (all_keys.pressed(Key::Escape) || all_keys.pad_pressed(PadButton::Start))) {
+            g.pause_by = -1; // the keyboard, unless a pad's start did it
+            for (u32 i = 0; i < KV_MAX_GAMEPADS; ++i) if (g.hit_pads[i] >> (u32)PadButton::Start & 1u) { g.pause_by = (int)i; break; }
             g.state = State::Paused;
             g.sel_pause = 0;
             snd_sfx(SFX_PAUSE);
@@ -1318,6 +1436,7 @@ void sprocket_tick(TickContext& ctx) {
     {
         int song = SONG_MENU;
         switch (g.state) {
+        case State::Boot: song = -1; break; // the loading card is silent: the title's music starts with the title
         case State::Title: song = SONG_TITLE; break;
         case State::Options: song = g.music_test >= 0 ? g.music_test : SONG_MENU; break;
         case State::Racing:

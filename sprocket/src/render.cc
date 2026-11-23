@@ -5,6 +5,7 @@
 // layers scroll with the camera's turn. Sprites are projected by the same camera, sorted
 // back to front and scaled with nearest sampling, as the SNES's scaled sprite sets were.
 #include "common.h"
+#include "ui.h"
 #include <stdio.h>
 
 namespace sr {
@@ -72,6 +73,7 @@ void draw_text_c(Frame& f, int cx, int y, const char* s, u32 color, int scale) {
 // ---- scaled indexed blits -------------------------------------------------------------------
 // where the floor drew road this frame (space only): what hangs in the void is drawn behind it
 static u8 s_road_mask[400 * 224];
+static int s_behind_row = -1; // road on this screen row or above is farther off than the thing drawn, so does not hide it
 static void blit(Frame& f, const u8* px, int w, int h, const u32* pal, f32 x0, f32 y0, f32 scale, f32 dim = 1.0f, bool mesh = false, bool behind = false) {
     if (scale <= 0) return;
     int dx0 = (int)kv::floor(x0), dy0 = (int)kv::floor(y0);
@@ -88,7 +90,7 @@ static void blit(Frame& f, const u8* px, int w, int h, const u32* pal, f32 x0, f
             if (sx < 0 || sx >= w) continue;
             u8 v = row[sx];
             if (mesh && ((x + y) & 1)) continue; // every other pixel: see-through, the SNES way
-            if (behind && s_road_mask[y * f.w + x]) continue;
+            if (behind && y > s_behind_row && s_road_mask[y * f.w + x]) continue;
             if (s_zdepth > 0 && s_zbuf[y * f.w + x] < s_zdepth) continue; // a box's wall stands in front
             if (v) out[x] = dim == 1.0f ? pal[v] : shade(pal[v], dim);
         }
@@ -331,7 +333,7 @@ static void draw_floor(Frame& f, const Track& t, vec2 cam, f32 ang, u32 tick) {
 }
 
 // ---- world sprites --------------------------------------------------------------------------
-enum DrawKind : u8 { D_KART, D_PROP, D_BOX, D_BOLT, D_BOMB, D_OIL, D_PART, D_SET, D_SHADOW, D_LIGHT, D_STATIC, D_HAND, D_GHOSTKART, D_GATE_POST, D_GATE_SPAN };
+enum DrawKind : u8 { D_KART, D_PROP, D_BOX, D_BOLT, D_BOMB, D_OIL, D_PART, D_SET, D_SHADOW, D_LIGHT, D_STATIC, D_HAND, D_GHOSTKART, D_GATE_POST, D_GATE_SPAN, D_SUN };
 
 struct Draw {
     f32 depth, sx, sy, scale;  // sy: the ground point's row
@@ -364,6 +366,31 @@ static void draw_shadow(Frame& f, f32 cx, f32 cy, f32 rw, f32 rh) {
         for (int x = x0; x <= x1; ++x) {
             f32 ex = ((f32)x + 0.5f - cx) / rw, ey = ((f32)y + 0.5f - cy) / rh;
             if (ex * ex + ey * ey <= 1.0f && (unsigned)x < (unsigned)f.w && (unsigned)y < (unsigned)f.h && !(s_zdepth > 0 && s_zbuf[y * f.w + x] < s_zdepth)) f.px[y * f.w + x] = shade(f.px[y * f.w + x], 0.55f);
+        }
+}
+
+// Drafting: the air the kart ahead has broken, parting round this one. Streaks start just in
+// front of the kart, bend out round its sides and stream past, three a side at different
+// widths, each running along its curve and coming round again. They fade in over the first
+// half second of the tow.
+static void draft_lines(Frame& f, f32 cx, f32 base, f32 s, u32 tick, f32 draft) {
+    const f32 fade = mnf(1.0f, (draft - 1.0f) * 2.0f);
+    const int lines = fade < 0.34f ? 1 : (fade < 0.67f ? 2 : 3);
+    for (int side = -1; side <= 1; side += 2)
+        for (int i = 0; i < lines; ++i) {
+            const f32 wide = 3.0f + (f32)i * 3.5f;                  // each streak a little further out
+            const f32 head = kv::fmod((f32)tick * 0.045f + (f32)i * 0.37f + (side > 0 ? 0.5f : 0.0f), 1.3f); // where along the curve its head is
+            for (int q = 0; q < 14; ++q) {
+                f32 u = head - (f32)q * 0.024f;
+                if (u < 0.0f || u > 1.0f) continue;
+                // the curve: from the nose (narrow, up the screen) out round the side and down past
+                f32 bulge = kv::sqrt(u);
+                f32 x = cx + (f32)side * (2.0f + wide * 0.4f + (9.0f + wide) * bulge) * s;
+                f32 y = base - (24.0f - 30.0f * u) * s;
+                u32 c = q < 3 ? rgb(255, 255, 255) : (q < 8 ? rgb(200, 236, 255) : rgb(140, 196, 240));
+                if (q >= 8 && ((q + (int)tick) & 1)) continue;       // the tail breaks up
+                put(f, (int)x, (int)y, c);
+            }
         }
 }
 
@@ -496,6 +523,15 @@ static const BoxArt* box_art(const Track& t, u8 img) {
     case SPI_TOASTER:  return t.sp.aux > 0 ? &k_box_toaster_pop : &k_box_toaster;
     case SPI_HEATSINK: return &k_box_heatsink;
     case SPI_CHIP:     return &k_box_chip;
+    case SPI_SALOON:   return &k_box_saloon;
+    case SPI_STORE:    return &k_box_store;
+    case SPI_SHERIFF:  return &k_box_sheriff;
+    case SPI_HOTEL:    return &k_box_hotel;
+    case SPI_LIVERY:   return &k_box_livery;
+    case SPI_BANK:     return &k_box_bank;
+    case SPI_TELEGRAPH: return &k_box_telegraph;
+    case SPI_BARBER:   return &k_box_barber;
+    case SPI_UNDERTAKER: return &k_box_undertaker;
     default:           return nullptr;
     }
 }
@@ -558,7 +594,9 @@ static void draw_box(Frame& f, vec2 cam, const BoxArt& art, const SetBody& b, in
                 if (y0 < 0) y0 = 0;
                 if (y1 >= f.h) y1 = f.h - 1;
                 for (int y = y0; y <= y1; ++y) {
-                    if (pass == 1 && ((x + y) & 1)) continue;
+                    // (a wall nearer than the kart is a mesh only where it would hide the kart:
+                    // the middle of the view. Out at the sides it is simply a wall.)
+                    if (pass == 1 && ((x + y) & 1) && x > f.w / 2 - 40 && x < f.w / 2 + 40) continue;
                     const int idx = y * f.w + x;
                     if (pass == 0 && s_zbuf[idx] <= t_in) continue;
                     const int row = img.h - 1 - (int)((foot - ((f32)y + 0.5f)) / k * texel);
@@ -645,15 +683,8 @@ static void draw_world_impl(Frame& f, const Race& r) {
             if (depth > -GATE_HALF && depth < 1500.0f && n < 1600) list[n++] = Draw{depth < 1.0f ? 1.0f : depth, 0, 0, 0, D_GATE_SPAN, (u16)i};
             continue;
         }
-        if (t.statics[i].img == SPI_SUN) { // the sun burns in the void under the road: always behind it
-            Proj pr = project(f, cam, s_view_angle, t.statics[i].pos);
-            if (pr.ok) {
-                const SetPieceImg& img = sp_img(SPI_SUN, 0);
-                f32 kk = FOCAL / pr.depth, ss = kk * img.world_per_px * (t.statics[i].scale > 0 ? t.statics[i].scale : 1.0f);
-                blit(f, img.px, img.w, img.h, img.pal, pr.sx - (f32)img.anchor_x * ss, pr.sy - t.statics[i].z * kk - (f32)img.anchor_y * ss, ss, 1.0f, false, true);
-            }
-            continue;
-        }
+        // the sun burns in the void: behind the road and things nearer than it, in front of those beyond it
+        if (t.statics[i].img == SPI_SUN) { add(t.statics[i].pos, D_SUN, i); continue; }
         if (box_art(t, t.statics[i].img)) { any_box = true; continue; } // geometry: drawn before and after the sprites, below
         add(t.statics[i].pos, D_STATIC, i);
     }
@@ -790,6 +821,14 @@ static void draw_world_impl(Frame& f, const Race& r) {
             blit(f, img.px + (usize)idx * (usize)(img.w * img.h), img.w, img.h, img.pal,
                  d.sx - (f32)img.anchor_x * ss, d.sy - b.z * k - (f32)img.anchor_y * ss, ss, 1.0f, b.img == SPI_GHOST || b.img == SPI_CARRIAGE);
         } break;
+        case D_SUN: {
+            const SetBody& b = t.statics[d.index];
+            const SetPieceImg& img = sp_img(SPI_SUN, 0);
+            f32 ss = k * img.world_per_px * (b.scale > 0 ? b.scale : 1.0f);
+            s_behind_row = (int)d.sy;
+            blit(f, img.px, img.w, img.h, img.pal, d.sx - (f32)img.anchor_x * ss, d.sy - b.z * k - (f32)img.anchor_y * ss, ss, 1.0f, false, true);
+            s_behind_row = -1;
+        } break;
         case D_STATIC: {
             const SetBody& b = t.statics[d.index];
             const SetPieceImg& img = (b.img == SPI_TOASTER && t.sp.aux > 0) ? k_sp_toaster_pop : sp_img(b.img, 0);
@@ -846,6 +885,7 @@ static void draw_world_impl(Frame& f, const Race& r) {
                 fill_rect(f, (int)(d.sx - 6.0f * s), (int)(top - 2.0f * s), (int)(12.0f * s) + 1, (int)(2.0f * s) + 1, rgb(232, 200, 64));
             }
             blit(f, k_kart_px[kart.ch][idx], KART_SIZE, KART_SIZE, pal, d.sx - (f32)KART_ANCHOR_X * ks, d.sy - lift - (f32)KART_ANCHOR_Y * ks, ks);
+            if (kart.draft > 1.0f && !kart.finished) draft_lines(f, d.sx, d.sy - lift, s, tick, kart.draft);
             if (kart.shield > 0 && (kart.shield > 1.5f || (tick & 2)))
                 draw_ring(f, d.sx, d.sy - lift - 10.0f * s, 15.0f * s, (tick & 4) ? rgb(140, 255, 230) : rgb(255, 255, 255));
             if (kart.stun > 0 && (tick & 2)) draw_ring(f, d.sx, d.sy - lift - 10.0f * s, 12.0f * s, rgb(120, 232, 255));
@@ -869,13 +909,21 @@ static void draw_world_impl(Frame& f, const Race& r) {
                 }
             }
             if (kart.pop_t > 0 && kart.pop != POP_NONE) {
-                // what a magnet just took or lost, rising off the kart
-                char word[24];
-                bool got = kart.pop == POP_GOT_ITEM || kart.pop == POP_GOT_BOLTS;
-                if (kart.pop == POP_GOT_ITEM || kart.pop == POP_LOST_ITEM) snprintf(word, sizeof word, "%c%s", got ? '+' : '-', item_name(kart.pop_n));
-                else snprintf(word, sizeof word, "%c%d BOLT%s", got ? '+' : '-', (int)kart.pop_n, kart.pop_n == 1 ? "" : "S");
-                f32 rise = (POP_TIME - kart.pop_t) * 10.0f;
-                draw_text_c(f, (int)d.sx, (int)(d.sy - lift - 24.0f * s - rise), word, got ? rgb(120, 255, 140) : rgb(255, 104, 88), 1);
+                // what a magnet just took or lost, rising off the kart: a green plus or a red
+                // minus in the title lettering, and the item's own icon (or a bolt and how many)
+                const bool got = kart.pop == POP_GOT_ITEM || kart.pop == POP_GOT_BOLTS;
+                const bool item = kart.pop == POP_GOT_ITEM || kart.pop == POP_LOST_ITEM;
+                const f32 rise = (POP_TIME - kart.pop_t) * 10.0f;
+                const int py = (int)(d.sy - lift - 30.0f * s - rise);
+                char word[8] = {got ? '+' : '-', 0};
+                if (!item) ui_int(word + 1, (int)kart.pop_n);
+                const PropImg* icon = item ? item_icon(kart.pop_n) : &k_bolt0;
+                const int iw = icon ? icon->w : 0, ww = headline_width(word, 1);
+                const int x0 = (int)d.sx - (ww + 2 + iw) / 2;
+                if (!(kart.pop_t < 0.4f && (tick & 2))) { // it blinks out at the end
+                    draw_headline(f, x0 + ww / 2, py, word, got ? HEAD_GREEN : HEAD_RED, 1);
+                    if (icon) draw_prop_img(f, *icon, x0 + ww + 2, py + 5 - icon->h / 2, 1);
+                }
             }
         } break;
         }

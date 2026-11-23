@@ -13,6 +13,11 @@ enum WinStyle : u8 { WIN_BLUE, WIN_GREEN, WIN_PURPLE, WIN_RED, WIN_TEAL, WIN_GLA
 // WIN_GLASS darkens what is under it instead (for panels over the race).
 void draw_window(Frame& f, int x, int y, int w, int h, int style);
 void draw_text_r(Frame& f, int xr, int y, const char* s, u32 color, int scale = 1); // right-aligned at xr
+// The logo's lettering for titles and banners, centred on cx with its letters' tops at y;
+// 11 pixels tall, or 22 at scale 2 (plus outline and shadow). Styles: HEAD_GOLD and so on.
+enum HeadStyle : u8 { HEAD_GOLD, HEAD_CHROME, HEAD_FLAME, HEAD_RED, HEAD_GREEN };
+void draw_headline(Frame& f, int cx, int y, const char* s, int style, int scale = 1);
+int  headline_width(const char* s, int scale = 1);
 void draw_img_half(Frame& f, const PropImg& img, int x, int y);                      // at half size
 // A track's 64x64 minimap mask drawn `size` pixels square (size <= 64), with a drop shadow.
 void draw_mini(Frame& f, const u8* mini, int x, int y, int size, u32 road, u32 hazard);
@@ -73,6 +78,8 @@ struct TrackCard {
     const u8*   mini = nullptr;   // 64x64 mask, or null while it is being built
     int         length = 0;
     f32         best_time = 0, best_lap = 0;
+    int         art = -1;             // k_track_art index: the track's picture, or -1 (a generated track)
+    int         home = -1;            // the racer whose track it is, or -1
 };
 
 void menu_backdrop(Frame& f, u32 tick, int variant);
@@ -94,6 +101,7 @@ void draw_pause(Frame& f, u32 tick, int sel, bool gp);
 
 // player 1..4: a multiplayer pick, with the earlier players' racers (`picked`, `npicked`) marked and not to be had twice
 void draw_racer_select(Frame& f, u32 tick, int sel, int player = 0, const int* picked = nullptr, int npicked = 0);
+int  racer_cols(bool wide);     // the roster grid's width, for moving the cursor
 void draw_pause_options(Frame& f, u32 tick, const ListView& v);
 
 // ---- settings (menu.cc) ---------------------------------------------------------------------

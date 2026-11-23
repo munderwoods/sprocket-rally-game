@@ -6,23 +6,31 @@
 
 namespace sr {
 
-const Character k_chars[RACERS] = {
+const Character k_chars[CHAR_COUNT] = {
     {"BRUNO WRENCH", "TOW TRUCK", {"BULLDOG MECHANIC. FIXES", "ANYTHING BY HITTING IT."},
-     {rgb(232, 120, 40), rgb(56, 88, 184)}, 1.05f, 0.90f, 0.94f, 1.5f, 0.25f, 1.00f, 0.95f, 0.85f, 0.35f, IT_BOMB},
+     {rgb(232, 120, 40), rgb(56, 88, 184)}, 1.05f, 0.90f, 0.94f, 1.5f, 0.25f, 1.00f, 0.95f, 0.85f, 0.35f, IT_BOMB, 0},
     {"PIP-8", "HOVER POD", {"TINY ROBOT. RUNS ON OPTIMISM", "AND TWO AA BATTERIES."},
-     {rgb(160, 232, 248), rgb(184, 192, 208)}, 0.95f, 1.12f, 1.10f, 0.6f, 0.55f, 1.00f, 1.10f, 0.20f, 0.90f, IT_NITRO3},
+     {rgb(160, 232, 248), rgb(184, 192, 208)}, 0.95f, 1.12f, 1.10f, 0.6f, 0.55f, 1.00f, 1.10f, 0.20f, 0.90f, IT_NITRO3, 9},
     {"MADAME HEX", "CAULDRON CART", {"WITCH. THE CAULDRON WAS", "FOR SOUP. ONCE."},
-     {rgb(152, 72, 200), rgb(96, 216, 96)}, 1.00f, 1.00f, 1.02f, 1.0f, 0.10f, 1.00f, 1.00f, 0.70f, 0.50f, IT_FAKE},
+     {rgb(152, 72, 200), rgb(96, 216, 96)}, 1.00f, 1.00f, 1.02f, 1.0f, 0.10f, 1.00f, 1.00f, 0.70f, 0.50f, IT_FAKE, 11},
     {"CAPN GULLBEARD", "ROWBOAT RACER", {"SEAGULL PIRATE. STEALS CHIPS,", "ITEMS AND CHECKERED FLAGS."},
-     {rgb(232, 232, 232), rgb(232, 184, 40)}, 1.00f, 0.98f, 1.00f, 1.1f, 0.15f, 1.00f, 1.00f, 0.65f, 0.50f, IT_MAGNET},
+     {rgb(232, 232, 232), rgb(232, 184, 40)}, 1.00f, 0.98f, 1.00f, 1.1f, 0.15f, 1.00f, 1.00f, 0.65f, 0.50f, IT_MAGNET, 4},
     {"TINY REX", "BONE BUGGY", {"BABY T-REX. CANT REACH THE", "PEDALS. DRIVES ANYWAY."},
-     {rgb(88, 184, 64), rgb(232, 224, 200)}, 0.98f, 1.05f, 0.98f, 1.2f, 0.65f, 1.00f, 1.00f, 0.50f, 0.40f, IT_ROCKET},
+     {rgb(88, 184, 64), rgb(232, 224, 200)}, 0.98f, 1.05f, 0.98f, 1.2f, 0.65f, 1.00f, 1.00f, 0.50f, 0.40f, IT_ROCKET, 5},
     {"VOLT VEGA", "LIGHT CYCLE", {"HACKER. OVERCLOCKED HER BIKE.", "AND HER COFFEE."},
-     {rgb(248, 48, 200), rgb(64, 232, 248)}, 1.06f, 0.96f, 1.00f, 0.8f, 0.00f, 1.30f, 1.05f, 0.50f, 0.80f, IT_EMP},
+     {rgb(248, 48, 200), rgb(64, 232, 248)}, 1.06f, 0.96f, 1.00f, 0.8f, 0.00f, 1.30f, 1.05f, 0.50f, 0.80f, IT_EMP, 6},
     {"SIR CLANKS", "WAR CHARIOT", {"KNIGHT. HAS NOT TAKEN THE", "ARMOR OFF SINCE 1192."},
-     {rgb(184, 192, 208), rgb(200, 40, 48)}, 1.02f, 0.92f, 0.95f, 1.6f, 0.20f, 0.95f, 0.95f, 0.40f, 0.30f, IT_SHIELD},
-    {"GRANNY GOGGLES", "ROCKET SCOOTER", {"92 YEARS YOUNG. HAS NEVER", "ONCE TOUCHED THE g_tune.brake."},
-     {rgb(216, 48, 48), rgb(240, 224, 184)}, 1.01f, 1.04f, 1.03f, 0.8f, 0.10f, 1.10f, 1.25f, 0.30f, 1.00f, IT_NITRO},
+     {rgb(184, 192, 208), rgb(200, 40, 48)}, 1.02f, 0.92f, 0.95f, 1.6f, 0.20f, 0.95f, 0.95f, 0.40f, 0.30f, IT_SHIELD, 3},
+    {"GRANNY GOGGLES", "ROCKET SCOOTER", {"92 YEARS YOUNG. HAS NEVER", "ONCE TOUCHED THE BRAKE."},
+     {rgb(216, 48, 48), rgb(240, 224, 184)}, 1.01f, 1.04f, 1.03f, 0.8f, 0.10f, 1.10f, 1.25f, 0.30f, 1.00f, IT_NITRO, 7},
+    {"GUTTER GUS", "SARDINE TIN", {"SEWER RAT. FOUND THE KART IN", "A BIN. FOUND YOUR ITEM TOO."},
+     {rgb(72, 176, 160), rgb(152, 216, 72)}, 0.97f, 1.10f, 1.08f, 0.7f, 0.45f, 1.00f, 1.05f, 0.75f, 0.60f, IT_OIL, 8},
+    {"ZORBLAX", "FLYING SAUCER", {"ALIEN. CAME 40 LIGHT YEARS", "TO WIN A PLASTIC TROPHY."},
+     {rgb(184, 88, 232), rgb(152, 232, 88)}, 1.02f, 1.00f, 1.10f, 0.6f, 0.60f, 1.05f, 1.00f, 0.45f, 0.85f, IT_MAGNET, 10},
+    {"BUCK WILDER", "HORSELESS WAGON", {"HORSE AND COWBOY IN ONE.", "PULLS HIS OWN WAGON. SOMEHOW."},
+     {rgb(216, 152, 72), rgb(200, 56, 48)}, 1.06f, 0.94f, 0.96f, 1.4f, 0.60f, 1.00f, 0.95f, 0.60f, 0.40f, IT_NITRO, 1},
+    {"BRRNARD", "FAN SLED", {"SNOWMAN. BUILT IN 1987 AND", "TOO STUBBORN TO MELT."},
+     {rgb(136, 200, 248), rgb(232, 120, 40)}, 1.00f, 0.92f, 0.98f, 1.5f, 0.35f, 1.15f, 1.00f, 0.30f, 0.70f, IT_SHIELD, 2},
 };
 
 const char* item_name(int item) {
@@ -1200,24 +1208,46 @@ void setpiece_tick(Race& r, f32 dt) {
 }
 
 // ---- race ---------------------------------------------------------------------------------
-void race_init(Race& r, const TrackDef& def, int player_char, bool attract, Allocator* alloc, int players, const int* chars) {
+int home_racer(const TrackDef& def) {
+    for (int t = 0; t < k_track_count; ++t)
+        if (&k_tracks[t] == &def)
+            for (int c = 0; c < CHAR_COUNT; ++c) if (k_chars[c].home == t) return c;
+    return -1;
+}
+
+void race_pick_rivals(u64 seed, const int* humans, int nh, int home, int* out) {
+    bool in[CHAR_COUNT] = {}, human[CHAR_COUNT] = {};
+    for (int i = 0; i < nh; ++i) if (humans[i] >= 0 && humans[i] < CHAR_COUNT) human[humans[i]] = true;
+    int want = RACERS - nh, have = 0, pool = 0;
+    for (int c = 0; c < CHAR_COUNT; ++c) if (!human[c]) ++pool;
+    if (home >= 0 && !human[home]) { in[home] = true; ++have; }
+    Rng rng = Rng::seeded(seed);
+    while (have < want && have < pool) {
+        int c = (int)rng.below(CHAR_COUNT);
+        if (human[c] || in[c]) continue;
+        in[c] = true; ++have;
+    }
+    int n = 0;
+    for (int c = 0; c < CHAR_COUNT && n < want; ++c) if (in[c]) out[n++] = c;
+}
+
+void race_init(Race& r, const TrackDef& def, int player_char, bool attract, Allocator* alloc, int players, const int* chars, const int* rivals) {
     // the humans' characters, no two the same
     int hc[4] = {player_char, -1, -1, -1};
     int nh = attract ? 0 : 1;
     if (!attract && chars && players > 1) {
         nh = players > 4 ? 4 : players;
         for (int i = 1; i < nh; ++i) {
-            int c = ((chars[i] % RACERS) + RACERS) % RACERS;
-            for (int tries = 0; tries < RACERS; ++tries) {
+            int c = ((chars[i] % CHAR_COUNT) + CHAR_COUNT) % CHAR_COUNT;
+            for (int tries = 0; tries < CHAR_COUNT; ++tries) {
                 bool taken = false;
                 for (int j = 0; j < i; ++j) if (hc[j] == c) taken = true;
                 if (!taken) break;
-                c = (c + 1) % RACERS;
+                c = (c + 1) % CHAR_COUNT;
             }
             hc[i] = c;
         }
     }
-    auto is_human_char = [&](int c) { for (int i = 0; i < nh; ++i) if (hc[i] == c) return true; return false; };
     race_free(r);
     r.bombs.alloc = r.oils.alloc = nullptr;
     r.bombs.alloc = alloc; r.oils.alloc = alloc; r.parts.alloc = alloc;
@@ -1229,8 +1259,9 @@ void race_init(Race& r, const TrackDef& def, int player_char, bool attract, Allo
     r.player = attract ? -1 : 0;
     // grid: the player starts at the back, CPUs in front in a staggered two-column grid
     int order[RACERS];
-    int n = 0;
-    for (int c = 0; c < RACERS; ++c) if (attract || !is_human_char(c)) order[n++] = c;
+    int n = RACERS - nh;
+    if (rivals) for (int i = 0; i < n; ++i) order[i] = rivals[i];
+    else race_pick_rivals(0x9E37 + (u64)def.nnodes * 131 + (u64)def.seed * 17 + (u64)def.theme * 29 + (u64)player_char * 7, hc, nh, home_racer(def), order);
     for (int i = nh - 1; i >= 0; --i) order[n++] = hc[i]; // the humans at the back, player one last
     for (int i = 0; i < RACERS; ++i) {
         Racer& k = r.racers[i];

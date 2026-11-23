@@ -16,14 +16,19 @@ struct PropImg { int w, h; const kv::u8* px; const kv::u32* pal; };
 struct SetPieceImg { int w, h, angles, anchor_x, anchor_y; float world_per_px; const kv::u8* px; const kv::u32* pal; };
 
 // ---- racers: 0 Bruno, 1 Pip-8, 2 Madame Hex, 3 Cap'n Gullbeard, 4 Tiny Rex, 5 Volt Vega,
-// 6 Sir Clanks, 7 Granny Goggles. Each has its own 32-entry palette (0 transparent).
+// 6 Sir Clanks, 7 Granny Goggles, 8 Gutter Gus, 9 Zorblax, 10 Buck Wilder, 11 Brrnard.
+// Each has its own 32-entry palette (0 transparent).
 // Kart sprites are 0.35 world texels per pixel.
-constexpr int CHAR_COUNT = 8, KART_ANGLES = 24, KART_SIZE = 32, KART_ANCHOR_X = 16, KART_ANCHOR_Y = 25;
+constexpr int CHAR_COUNT = 12, KART_ANGLES = 24, KART_SIZE = 32, KART_ANCHOR_X = 16, KART_ANCHOR_Y = 25;
 inline const kv::u8* k_kart_px[CHAR_COUNT][KART_ANGLES]; // each KART_SIZE * KART_SIZE indices
 inline const kv::u32* k_kart_pal[CHAR_COUNT];            // 32 colors each
 
 // Portraits: 32x32 head-and-shoulders busts.
 inline PropImg k_portrait[CHAR_COUNT];
+
+// Track pictures for the track select: 64x40, one per hand-made track, in k_tracks order.
+constexpr int TRACK_ART_COUNT = 12;
+inline PropImg k_track_art[TRACK_ART_COUNT];
 
 // ---- set pieces ----
 inline SetPieceImg k_sp_train_loco;
@@ -69,6 +74,15 @@ inline SetPieceImg k_sp_box_toaster;
 inline SetPieceImg k_sp_box_toaster_pop;
 inline SetPieceImg k_sp_box_heatsink;
 inline SetPieceImg k_sp_box_chip;
+inline SetPieceImg k_sp_box_saloon;
+inline SetPieceImg k_sp_box_store;
+inline SetPieceImg k_sp_box_sheriff;
+inline SetPieceImg k_sp_box_hotel;
+inline SetPieceImg k_sp_box_livery;
+inline SetPieceImg k_sp_box_bank;
+inline SetPieceImg k_sp_box_telegraph;
+inline SetPieceImg k_sp_box_barber;
+inline SetPieceImg k_sp_box_undertaker;
 inline SetPieceImg k_sp_sun;
 inline SetPieceImg k_sp_jupiter;
 inline SetPieceImg k_sp_saturn;
@@ -90,6 +104,15 @@ inline const BoxArt k_box_toaster{&k_sp_box_toaster, 31.600f, 97.600f, 112.800f}
 inline const BoxArt k_box_toaster_pop{&k_sp_box_toaster_pop, 31.200f, 97.600f, 134.000f};
 inline const BoxArt k_box_heatsink{&k_sp_box_heatsink, 37.900f, 40.000f, 70.000f};
 inline const BoxArt k_box_chip{&k_sp_box_chip, 30.400f, 89.657f, 26.200f};
+inline const BoxArt k_box_saloon{&k_sp_box_saloon, 10.000f, 34.000f, 60.000f};
+inline const BoxArt k_box_store{&k_sp_box_store, 10.000f, 32.000f, 54.000f};
+inline const BoxArt k_box_sheriff{&k_sp_box_sheriff, 10.000f, 26.000f, 55.000f};
+inline const BoxArt k_box_hotel{&k_sp_box_hotel, 10.000f, 32.000f, 76.000f};
+inline const BoxArt k_box_livery{&k_sp_box_livery, 20.000f, 40.000f, 64.000f};
+inline const BoxArt k_box_bank{&k_sp_box_bank, 18.000f, 32.000f, 84.000f};
+inline const BoxArt k_box_telegraph{&k_sp_box_telegraph, 18.000f, 30.000f, 57.000f};
+inline const BoxArt k_box_barber{&k_sp_box_barber, 16.000f, 24.000f, 46.000f};
+inline const BoxArt k_box_undertaker{&k_sp_box_undertaker, 18.000f, 36.000f, 66.000f};
 
 // ---- props, FX and HUD icons ----
 inline PropImg k_crystal0;
@@ -232,6 +255,10 @@ inline const ArtSlot k_art_slots[] = {
     {"kart5", 2, nullptr, 5},
     {"kart6", 2, nullptr, 6},
     {"kart7", 2, nullptr, 7},
+    {"kart8", 2, nullptr, 8},
+    {"kart9", 2, nullptr, 9},
+    {"kart10", 2, nullptr, 10},
+    {"kart11", 2, nullptr, 11},
     {"portrait0", 0, &k_portrait[0], 0},
     {"portrait1", 0, &k_portrait[1], 1},
     {"portrait2", 0, &k_portrait[2], 2},
@@ -240,6 +267,22 @@ inline const ArtSlot k_art_slots[] = {
     {"portrait5", 0, &k_portrait[5], 5},
     {"portrait6", 0, &k_portrait[6], 6},
     {"portrait7", 0, &k_portrait[7], 7},
+    {"portrait8", 0, &k_portrait[8], 8},
+    {"portrait9", 0, &k_portrait[9], 9},
+    {"portrait10", 0, &k_portrait[10], 10},
+    {"portrait11", 0, &k_portrait[11], 11},
+    {"trackart0", 0, &k_track_art[0], 0},
+    {"trackart1", 0, &k_track_art[1], 1},
+    {"trackart2", 0, &k_track_art[2], 2},
+    {"trackart3", 0, &k_track_art[3], 3},
+    {"trackart4", 0, &k_track_art[4], 4},
+    {"trackart5", 0, &k_track_art[5], 5},
+    {"trackart6", 0, &k_track_art[6], 6},
+    {"trackart7", 0, &k_track_art[7], 7},
+    {"trackart8", 0, &k_track_art[8], 8},
+    {"trackart9", 0, &k_track_art[9], 9},
+    {"trackart10", 0, &k_track_art[10], 10},
+    {"trackart11", 0, &k_track_art[11], 11},
     {"sp_train_loco", 1, &k_sp_train_loco, 0},
     {"sp_train_car", 1, &k_sp_train_car, 0},
     {"sp_snowball", 1, &k_sp_snowball, 0},
@@ -283,6 +326,15 @@ inline const ArtSlot k_art_slots[] = {
     {"sp_box_toaster_pop", 1, &k_sp_box_toaster_pop, 0},
     {"sp_box_heatsink", 1, &k_sp_box_heatsink, 0},
     {"sp_box_chip", 1, &k_sp_box_chip, 0},
+    {"sp_box_saloon", 1, &k_sp_box_saloon, 0},
+    {"sp_box_store", 1, &k_sp_box_store, 0},
+    {"sp_box_sheriff", 1, &k_sp_box_sheriff, 0},
+    {"sp_box_hotel", 1, &k_sp_box_hotel, 0},
+    {"sp_box_livery", 1, &k_sp_box_livery, 0},
+    {"sp_box_bank", 1, &k_sp_box_bank, 0},
+    {"sp_box_telegraph", 1, &k_sp_box_telegraph, 0},
+    {"sp_box_barber", 1, &k_sp_box_barber, 0},
+    {"sp_box_undertaker", 1, &k_sp_box_undertaker, 0},
     {"sp_sun", 1, &k_sp_sun, 0},
     {"sp_jupiter", 1, &k_sp_jupiter, 0},
     {"sp_saturn", 1, &k_sp_saturn, 0},

@@ -252,7 +252,7 @@ struct SongDef { const char* name; int bpm; int bar_rows; bool loop; f32 gain, e
 #define PK_C3 "[ k . . . . . . . k . . k . . . . ]3 k . . . . . . . k . . k s . s s [ k . . . s . . k k . . . s . . . ]3 k . s . k . s . s s s s t t t t "
 #define PK_C4 "[ h . . . h . . . h . . . h . . . ]4 c . h . h . h . h . h . h . o . [ h . h . h . h . h . h . h . o . ]3 "
 
-// DUNE DRIFT, E minor
+// COYOTE JUNCTION (the bank still files it as DUNE DRIFT), E minor
 #define DU_A0 "@OVERDRIVE v84 p-12 e1 m14 " \
     "B4:4 E5:2 F#5:2 G5:4 F#5:2 E5:2 | D5:2 E5:2 B4:8 .:4 | C5:2 E5:2 G5:4 A5:2 G5:2 E5:4 | F#5:4 A5:4 D6:4 C6:2 A5:2 |" \
     "B5:4 G5:2 A5:2 B5:4 D6:2 B5:2 | v74 E6:8 v84 D6:4 B5:4 | C6:4 B5:2 A5:2 D6:4 C6:2 A5:2 | B5:8 A5:2 G5:2 F#5:2 D#5:2 |"

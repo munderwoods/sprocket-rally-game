@@ -35,6 +35,14 @@ export SPROCKET_STRETCH=${SPROCKET_STRETCH:-1}
 # are not under the bezel; 0 fills the screen.
 export SPROCKET_OVERSCAN=${SPROCKET_OVERSCAN:-6}
 
+# A newer SDL, when one has been built beside the game (~/games/sdl3: SDL3 and sdl2-compat,
+# which the SDL2 build runs on unchanged): Debian's SDL2 does not know the 2026 Steam
+# Controller, so without it that pad is only a mouse and keyboard.
+SDL_NEW=${SPROCKET_SDL_LIB:-$HOME/games/sdl3/lib}
+if [ -f "$SDL_NEW/libSDL2-2.0.so.0" ] && [ -f "$SDL_NEW/libSDL3.so.0" ]; then
+    export LD_LIBRARY_PATH="$SDL_NEW${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
 echo "Sprocket Rally: Esc at the title, or Start+Select held, to come back"
 cd "$GAME"
 exec ./sprocket-rally

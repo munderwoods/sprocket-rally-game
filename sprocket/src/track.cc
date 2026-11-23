@@ -40,9 +40,10 @@ static Theme theme_meadow() {
 }
 static Theme theme_desert() {
     Theme t{}; t.gravity = 1.0f; t.name = "DESERT"; common_pal(t);
-    t.pal[C_ROAD0] = RGB(136, 112, 96); t.pal[C_ROAD1] = RGB(128, 104, 88); t.pal[C_ROAD2] = RGB(144, 120, 104);
-    t.pal[C_LINE] = RGB(240, 232, 216);
-    t.pal[C_CURB_A] = RGB(56, 88, 200); t.pal[C_CURB_B] = RGB(240, 240, 240);
+    // a packed-dirt trail with wagon ruts for a centre line, edged in fence rail and whitewash
+    t.pal[C_ROAD0] = RGB(168, 116, 80); t.pal[C_ROAD1] = RGB(152, 104, 72); t.pal[C_ROAD2] = RGB(184, 132, 92);
+    t.pal[C_LINE] = RGB(128, 84, 56);
+    t.pal[C_CURB_A] = RGB(120, 64, 40); t.pal[C_CURB_B] = RGB(240, 224, 184);
     t.pal[C_OFF0] = RGB(232, 192, 112); t.pal[C_OFF1] = RGB(216, 176, 96); t.pal[C_OFF2] = RGB(240, 208, 136);
     t.pal[C_WALL0] = RGB(168, 88, 48); t.pal[C_WALL1] = RGB(120, 56, 32);
     t.pal[C_OUT0] = RGB(224, 176, 96); t.pal[C_OUT1] = RGB(208, 160, 80);
@@ -50,7 +51,7 @@ static Theme theme_desert() {
     t.pal[C_MUD0] = RGB(248, 216, 152); t.pal[C_MUD1] = RGB(232, 200, 136); // drifted sand
     t.sky_top = RGB(232, 120, 72); t.sky_bottom = RGB(248, 216, 144);
     t.far_a = RGB(184, 96, 80); t.far_b = RGB(208, 128, 96); t.near_a = RGB(176, 104, 56); t.near_b = RGB(144, 80, 40);
-    t.song = SONG_PARK + 1; t.bg = BG_DESERT; t.road = RS_ASPHALT; t.grip = 0.95f; t.decor = P_CACTUS; t.obstacle = P_CACTUS;
+    t.song = SONG_PARK + 1; t.bg = BG_DESERT; t.road = RS_DIRT; t.grip = 0.95f; t.decor = P_CACTUS; t.obstacle = P_CACTUS;
     t.edge = S_PIT; t.setpiece = SPK_TRAIN; t.extra = P_ROCK;
     return t;
 }
@@ -266,7 +267,7 @@ static const Stamp park_stamps[] = {
     {ST_DISC, S_WATER, 224, 552, 0, 0, 27, 0, 6, 0},
 };
 
-// DUNE DRIFT: race the train. Two level crossings on straights, a run flat out beside the
+// COYOTE JUNCTION (once Dune Drift): race the train. Two level crossings on straights, a run flat out beside the
 // rails, a canyon rim with no barrier, and a launch over the arroyo.
 static const Node dune_nodes[] = {
     {240, 892, 0}, {520, 896, 0}, {760, 888, 0}, {868, 840, 0}, {900, 740, 0}, {896, 620, 0}, {894, 500, 0},
@@ -294,6 +295,21 @@ static const Feat dune_feats[] = {
 static const Stamp dune_stamps[] = {
     {ST_DISC, S_PIT, 975, 95, 0, 0, 172, 0, 5, 0},
     {ST_STRIP, S_PIT, 498, 718, 498, 852, 30, 0, 0, 0},
+};
+// Main Street, along the start straight: a row of false fronts each side, facing the road
+// across a boardwalk's width of sand. Each is a box (render.cc, draw_box) whose footprint here
+// is its art's own size (art.h, k_box_*), so the wall on the map is exactly under it. The north
+// row is shallow, because the road doubles back close behind it, and breaks for the arroyo.
+static const Obj dune_objs[] = {
+    {SPI_SALOON, 306, 833, 1.5708f, 10, 34, 0, 0},
+    {SPI_STORE, 392, 833, 1.5708f, 10, 32, 0, 0},
+    {SPI_SHERIFF, 574, 833, 1.5708f, 10, 26, 0, 0},
+    {SPI_HOTEL, 650, 833, 1.5708f, 10, 32, 0, 0},
+    {SPI_LIVERY, 312, 970, -1.5708f, 20, 40, 0, 0},
+    {SPI_BANK, 408, 968, -1.5708f, 18, 32, 0, 0},
+    {SPI_TELEGRAPH, 494, 968, -1.5708f, 18, 30, 0, 0},
+    {SPI_BARBER, 572, 966, -1.5708f, 16, 24, 0, 0},
+    {SPI_UNDERTAKER, 656, 968, -1.5708f, 18, 36, 0, 0},
 };
 
 // FROST RING: Avalanche Alley, where the giant snowball rolls down the straight at you;
@@ -630,8 +646,8 @@ static const Feat haunt_feats[] = {
 };
 const TrackDef k_tracks[] = {
     {"SPROCKET PARK", "LAKESIDE SWEEPERS AND A CREEK TO JUMP", 0, N(park_nodes), 30, N(park_feats), N(park_stamps), 36, 0, {}, 0, 0, nullptr, 0},
-    {"DUNE DRIFT", "RACE THE TRAIN TO THE CROSSING", 1, N(dune_nodes), 32, N(dune_feats), N(dune_stamps), 36, 0,
-     {-220, 520, 1244, 520}, 0, 0, nullptr, 0},
+    {"COYOTE JUNCTION", "RACE THE TRAIN THROUGH A ONE-HORSE TOWN", 1, N(dune_nodes), 32, N(dune_feats), N(dune_stamps), 36, 0,
+     {-220, 520, 1244, 520}, 0, 0, N(dune_objs)},
     {"FROST RING", "SHEET ICE AND ONE VERY LARGE SNOWBALL", 2, N(frost_nodes), 30, N(frost_feats), N(frost_stamps), 36, 0,
      {250, 170, 820, 172}, SPF_ONE_WAY | SPF_WEAVE, 0, nullptr, 0},
     {"CROWN KEEP", "OVER THE DRAWBRIDGE, ROUND THE KEEP", 3, N(castle_nodes), 34, N(castle_feats), N(castle_stamps), 36, 0,
@@ -751,7 +767,40 @@ static void build_layers(Track& t) {
     t.near_layer.resize_fill(1024 * 64, 0u);
     switch (th.bg) {
     case BG_MEADOW: far_mountains(t, 11, false, false); far_clouds(t, 9, rgb(248, 248, 255), rgb(208, 224, 248)); near_treeline(t, 77, false); break;
-    case BG_DESERT: far_mountains(t, 12, false, true); near_treeline(t, 78, false); break;
+    case BG_DESERT: {
+        // mesas, and under them a town seen far off across the flats: false fronts along one
+        // street, a water tower on stilts, a windmill and a chapel steeple. A shade off the
+        // rock so it sits in the distance; two lit windows.
+        far_mountains(t, 12, false, true);
+        const u32 wood = shade(th.far_a, 0.7f), dark = shade(th.far_a, 0.55f), lit = rgb(248, 208, 120);
+        const int B = 49; // above the near dunes, which hide the street's feet
+        auto put = [&](int x, int y, u32 c) { layer_put(t.far_layer, 512, x, y, c); };
+        auto box = [&](int x0, int x1, int top, u32 c) { for (int x = x0; x <= x1; ++x) for (int y = top; y < 64; ++y) put(x, y, c); };
+        for (int c = 0; c < 2; ++c) {
+            int x = 70 + c * 250;
+            static const int w[6] = {7, 9, 6, 10, 7, 8}, h[6] = {7, 10, 6, 9, 8, 6};
+            for (int i = 0; i < 6; ++i) { // the street: each front a little taller than its shed
+                box(x, x + w[i] - 1, B - h[i], wood);
+                for (int k = 0; k < w[i]; ++k) put(x + k, B - h[i] - 1, k == 0 || k == w[i] - 1 ? wood : dark);
+                if (i == 1 || i == 3) put(x + w[i] / 2, B - h[i] + 3, lit);
+                x += w[i] + 1;
+            }
+            int tx = x + 6; // the water tower: a tank on four legs
+            box(tx, tx + 6, B - 19, dark);
+            for (int y = B - 12; y < 64; ++y) for (int k = 1; k <= 5; ++k) if (k != 1 && k != 5 && ((y + k) & 3)) put(tx + k, y, th.far_a);
+            for (int k = 1; k <= 5; ++k) put(tx + k, B - 20, dark);
+            put(tx + 3, B - 21, dark);
+            int sx = 70 + c * 250 - 12; // the chapel and its steeple
+            box(sx, sx + 6, B - 7, wood);
+            box(sx + 2, sx + 4, B - 13, wood);
+            put(sx + 3, B - 14, dark); put(sx + 3, B - 15, dark); put(sx + 2, B - 15, dark); put(sx + 4, B - 15, dark); put(sx + 3, B - 16, dark);
+            int mx = tx + 16; // the windmill: a mast and a wheel
+            for (int y = B - 15; y < 64; ++y) put(mx, y, dark);
+            for (int k = -3; k <= 3; ++k) { put(mx + k, B - 15, dark); put(mx, B - 15 + k, dark); if (k == -2 || k == 2) { put(mx + k, B - 15 + k, dark); put(mx + k, B - 15 - k, dark); } }
+            put(mx + 4, B - 14, dark); put(mx + 5, B - 14, dark);
+        }
+        near_treeline(t, 78, false);
+    } break;
     case BG_FROST:  far_peaks(t, 13); near_treeline(t, 79, true); break;
     case BG_CASTLE: {
         // dusk hills, and on them a castle seen far off: a curtain wall with battlements,

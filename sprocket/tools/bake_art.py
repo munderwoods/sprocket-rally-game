@@ -6,7 +6,7 @@ rasterized with a z-buffer at N headings from a fixed camera pitch, the way pre-
 SNES-era sprites were made, then reduced (supersampled, majority material per pixel) to
 palette-indexed pixels with a dark outline. Every racer and set piece has its own palette.
 Small props (item crystal, bolts, bomb, oil, trees, FX, HUD icons) are drawn directly with
-PIL, or rendered once from a tiny 3D model. The eight racer portraits are hand-drawn pixel
+PIL, or rendered once from a tiny 3D model. The racer portraits are hand-drawn pixel
 grids kept in tools/portraits.py.
 
 Run:  python3 -I tools/bake_art.py   (from the module directory; writes src/art.h and
@@ -35,6 +35,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)            # `python3 -I` leaves the script directory off sys.path
 import portraits as portraits_data  # hand-drawn racer portraits (tools/portraits.py)
+import track_art as track_art_data  # a small picture of each track for the track select (tools/track_art.py)
 OUT_H = os.path.join(HERE, "..", "src", "art.h")
 OUT_BIN = os.path.join(HERE, "..", "assets", "art.bin")   # the sprites; the header has only their names
 PREVIEW = os.path.join(HERE, "preview.png")
@@ -669,8 +670,207 @@ def racer_granny():
             m.box(x1, x0, y - 0.08, y + 0.08, z - 0.09, z + 0.09, "red")   # scarf tail streams up and out
     return m, dict(focus=(-0.16, 0, 1.24), ppu=34)
 
-RACERS = [racer_bruno, racer_pip, racer_hex, racer_gull, racer_rex, racer_volt, racer_clanks, racer_granny]
-RACER_NAMES = ["BRUNO", "PIP-8", "MADAME HEX", "CAP'N GULLBEARD", "TINY REX", "VOLT VEGA", "SIR CLANKS", "GRANNY GOGGLES"]
+def _glass_dome(m, c, r, mname, rows=4, cols=14):
+    """Upper half of an ellipsoid drawn inside-out: only its far inner wall is rasterized, so
+    whatever sits inside shows in front of a glass-coloured bubble from every heading."""
+    cx, cy, cz = c
+    def P(t, a): return (cx + r[0]*math.sin(t)*math.cos(a), cy + r[1]*math.sin(t)*math.sin(a), cz + r[2]*math.cos(t))
+    out = []
+    for i in range(rows):
+        t0, t1 = 0.5*math.pi*i/rows, 0.5*math.pi*(i + 1)/rows
+        for j in range(cols):
+            a0, a1 = 2*math.pi*j/cols, 2*math.pi*(j + 1)/cols
+            q = [P(t0, a0), P(t1, a0), P(t1, a1), P(t0, a1)]
+            if i == 0: out.append(((q[0], q[1], q[2]), mname))
+            else: out += [((q[0], q[1], q[2]), mname), ((q[0], q[2], q[3]), mname)]
+    n0 = len(m.tris)
+    m.emit(out)
+    for i in range(n0, len(m.tris)): m.tris[i] = m.tris[i][[0, 2, 1]]
+
+def _wagon_wheel(m, x, y, z, r, w, rim, spoke, n=10, spokes=3):
+    """Open spoked wheel on a y axle, kart scale: rim segments, `spokes` bars across, a hub."""
+    ri = r*0.72
+    with m.at((x, y, z)):
+        for i in range(n):
+            a0, a1 = 2*math.pi*i/n, 2*math.pi*(i + 1)/n
+            q = [(ri, a0), (r, a0), (r, a1), (ri, a1)]
+            m.hexa([(rr*math.cos(a), yy, rr*math.sin(a)) for yy in (-w/2, w/2) for rr, a in q], rim)
+        for k in range(spokes):
+            with m.at(ry=180.0*k/spokes + 20):
+                m.box(-0.04, 0.04, -w*0.3, w*0.3, -ri, ri, spoke)
+        m.cyl((0, -w/2 - 0.03, 0), (0, w/2 + 0.03, 0), r*0.26, m=spoke, n=6)
+
+def racer_gus():
+    m = Model(dict(
+        tin=mat([(246, 250, 255), (192, 202, 220), (128, 140, 166), (76, 86, 112)]),
+        label=mat([(90, 230, 210), (28, 168, 164), (16, 100, 112)]),
+        oil=mat([(52, 84, 110), (30, 52, 78)]),
+        sludge=mat([(196, 255, 90), (120, 222, 50)], glow=True, w=2.5),
+        cap=mat([(255, 124, 84), (216, 60, 48), (136, 30, 36)]),
+        capf=mat([(255, 226, 120), (216, 164, 56), (146, 100, 30)]),
+        fur=mat([(190, 162, 134), (138, 108, 86), (86, 62, 54)]),
+        belly=mat([(232, 212, 184), (188, 162, 138)]),
+        pink=mat([(255, 176, 196), (236, 116, 150)], w=2.5),
+        dark=DARK, eye=EYEW,
+    ))
+    def rrect(x0, x1, hw, c):
+        return [(x0 + c, -hw), (x1 - c, -hw), (x1, -hw + c), (x1, hw - c), (x1 - c, hw), (x0 + c, hw), (x0, hw - c), (x0, -hw + c)]
+    m.prism(rrect(-0.96, 0.98, 0.56, 0.16), 0.20, 0.28, "tin")                 # sardine tin
+    m.prism(rrect(-0.97, 0.99, 0.57, 0.16), 0.28, 0.48, "label")               # label stripe
+    m.prism(rrect(-0.96, 0.98, 0.56, 0.16), 0.48, 0.58, "tin")
+    m.prism(rrect(-0.90, 0.92, 0.50, 0.14), 0.58, 0.59, "oil")                 # open top
+    for (x, y) in ((0.58, 0.20), (0.50, -0.14)):                               # the last sardines
+        m.ellip((x, y, 0.60), (0.30, 0.10, 0.06), "tin", rows=4, cols=8)
+    m.box(-1.0, -0.94, -0.46, 0.46, 0.56, 0.80, "tin")                         # lid peeled back...
+    m.cyl((-1.02, -0.47, 0.80), (-1.02, 0.47, 0.80), 0.16, m="tin", n=10, cap="capf", ring="tin", inner=0.55)   # ...and curled
+    m.box(-0.62, -0.26, 0.56, 0.61, 0.38, 0.60, "sludge")                      # sludge drip
+    m.box(-0.56, -0.48, 0.56, 0.62, 0.20, 0.38, "sludge"); m.box(-0.38, -0.31, 0.56, 0.62, 0.28, 0.38, "sludge")
+    m.wheel(0.66, 0.66, 0.25, 0.25, 0.14, "capf", "cap"); m.wheel(0.66, -0.66, 0.25, 0.25, 0.14, "capf", "cap")    # bottle caps
+    m.wheel(-0.62, 0.66, 0.28, 0.28, 0.14, "capf", "cap"); m.wheel(-0.62, -0.66, 0.28, 0.28, 0.14, "capf", "cap")
+    with m.tagged("driver"):
+        m.ellip((-0.30, 0, 0.84), (0.30, 0.31, 0.34), "fur")                   # body
+        m.ellip((-0.18, 0, 0.82), (0.20, 0.23, 0.26), "belly")
+        driver_arms(m, -0.18, 0.22, 0.86, "fur", 0.32, "cap")
+        m.ellip((-0.16, 0, 1.24), (0.28, 0.27, 0.25), "fur")                   # head
+        m.cyl((0.0, 0, 1.20), (0.40, 0, 1.12), 0.17, 0.06, "fur", n=8)         # snout
+        m.ellip((0.42, 0, 1.12), 0.075, "pink", rows=3, cols=6)                # nose
+        m.box(0.24, 0.31, -0.07, 0.07, 0.96, 1.07, "eye")                      # buck teeth
+        m.box(0.00, 0.09, 0.17, 0.25, 1.28, 1.36, "dark"); m.box(0.00, 0.09, -0.25, -0.17, 1.28, 1.36, "dark")
+        for s in (1, -1):                                                      # big round ears, toed out
+            with m.at((-0.24, 0.31*s, 1.50), rz=38*s):
+                m.cyl((-0.05, 0, 0), (0.05, 0, 0), 0.23, m="fur", n=10, cap="fur", cap1="pink", ring="fur", inner=0.72)  # pink inside, fur behind
+        tail = [(-0.50, 0.06, 0.78), (-0.86, 0.16, 1.10), (-1.12, 0.28, 1.04), (-1.20, 0.36, 0.76)]
+        for a, b in zip(tail, tail[1:]):                                       # long pink tail over the lid
+            m.cyl(a, b, 0.06, m="pink", n=5)
+    return m, dict(focus=(-0.10, 0, 1.26), ppu=30)
+
+def racer_zorblax():
+    m = Model(dict(
+        hull=mat([(242, 246, 255), (188, 196, 216), (124, 134, 164), (74, 82, 114)]),
+        rim=mat([(98, 100, 134), (54, 56, 86)]),
+        under=mat([(255, 130, 244), (238, 50, 204)], glow=True, w=2),
+        lampy=mat([(255, 244, 130), (255, 200, 60)], glow=True, w=3),
+        lampr=mat([(255, 112, 92), (232, 50, 60)], glow=True, w=3),
+        glass=mat([(200, 242, 252), (152, 210, 238), (112, 172, 216)]),
+        glint=mat([(255, 255, 255)], glow=True, w=2),
+        skin=mat([(196, 255, 110), (122, 222, 60), (62, 150, 44)]),
+        dark=mat([(40, 36, 58), (20, 16, 32)], w=4),
+    ))
+    m.cyl((0, 0, 0.56), (0, 0, 0.62), 0.95, m="rim", n=16)                     # rim band
+    m.cyl((0, 0, 0.62), (0, 0, 0.80), 0.93, 0.52, "hull", n=16)                # upper disc
+    m.cyl((0, 0, 0.56), (0, 0, 0.38), 0.93, 0.45, "hull", n=16)                # lower disc
+    m.cyl((0, 0, 0.40), (0, 0, 0.12), 0.30, 0.50, "under", n=12)               # magenta underglow beam
+    for i in range(10):                                                        # ring of lights
+        a = 2*math.pi*(i + 0.5)/10
+        m.ellip((0.95*math.cos(a), 0.95*math.sin(a), 0.59), 0.085, ("lampy", "lampr")[i % 2], rows=3, cols=6)
+    for y in (0.32, -0.32):                                                    # rear exhaust ports
+        m.ellip((-0.72, y, 0.73), (0.13, 0.10, 0.04), "under", rows=3, cols=6)
+    m.ellip((0.78, 0, 0.70), (0.10, 0.18, 0.06), "lampy", rows=3, cols=6)      # headlamp
+    m.cyl((-0.05, 0, 0.78), (-0.05, 0, 0.84), 0.54, m="rim", n=14)             # dome seat
+    _glass_dome(m, (-0.05, 0, 0.84), (0.54, 0.54, 0.74), "glass")              # bubble dome
+    m.ellip((-0.05, 0, 1.58), (0.14, 0.14, 0.025), "glint", rows=3, cols=8)
+    with m.tagged("driver"):
+        m.ellip((-0.08, 0, 0.92), (0.20, 0.22, 0.18), "skin")                  # body
+        driver_arms(m, -0.05, 0.14, 0.92, "skin", 0.22, "hull")
+        m.ellip((-0.08, 0, 1.16), (0.29, 0.33, 0.25), "skin")                  # big head
+        for y in (0.15, -0.15):
+            m.ellip((0.14, y, 1.18), (0.08, 0.11, 0.10), "dark", rows=4, cols=8)   # almond eyes
+            m.cyl((-0.10, y, 1.34), (-0.16, y*1.7, 1.60), 0.03, m="skin", n=4)     # antennae
+            m.ellip((-0.16, y*1.7, 1.63), 0.085, "under", rows=3, cols=6)
+    return m, dict(focus=(-0.05, 0, 1.14), ppu=30)
+
+def racer_buck():
+    m = Model(dict(
+        wood=mat([(226, 180, 112), (176, 128, 72), (116, 80, 46)]),
+        woodd=mat([(140, 92, 52), (88, 56, 34)]),
+        canvas=mat([(255, 250, 232), (228, 216, 186), (170, 156, 130)]),
+        horse=mat([(214, 112, 58), (164, 74, 38), (104, 44, 28)]),
+        mane=mat([(84, 54, 44), (46, 28, 26)], w=1.5),
+        white=mat([(255, 255, 255), (220, 222, 236)], w=2.5),
+        hat=mat([(244, 212, 150), (204, 164, 100), (140, 106, 62)]),
+        red=mat([(255, 92, 80), (212, 38, 48)], w=1.5),
+        dark=DARK,
+    ))
+    m.box(-1.0, 0.12, -0.48, 0.48, 0.36, 0.74, "wood")                         # wagon box
+    m.box(-1.02, 0.14, 0.48, 0.50, 0.52, 0.58, "woodd"); m.box(-1.02, 0.14, -0.50, -0.48, 0.52, 0.58, "woodd")
+    m.box(0.12, 0.54, -0.44, 0.44, 0.38, 0.50, "wood")                         # footboard
+    m.box(0.50, 0.56, -0.44, 0.44, 0.50, 0.80, "woodd")                        # dashboard
+    m.box(-0.44, -0.04, -0.46, 0.46, 0.74, 0.82, "woodd")                      # bench seat
+    with m.at((0, 0, 0.74), s=(1, 1, 0.76)):                                   # low canvas bonnet
+        m.cyl((-0.99, 0, 0), (-0.46, 0, 0), 0.50, m="canvas", n=12, cap="dark", ring="canvas", inner=0.90)
+    for y in (0.30, -0.30):                                                    # the empty shafts
+        m.cyl((0.50, y, 0.50), (1.24, y, 0.40), 0.045, m="woodd", n=6)
+    m.box(1.08, 1.15, -0.36, 0.36, 0.38, 0.46, "woodd")
+    for x, r in ((0.44, 0.30), (-0.62, 0.40)):
+        m.cyl((x, -0.60, r), (x, 0.60, r), 0.04, m="dark", n=5)               # axles
+        for y in (0.62, -0.62):
+            _wagon_wheel(m, x, y, r, r, 0.12, "woodd", "wood")
+    with m.tagged("driver"):
+        m.ellip((-0.27, 0, 1.02), (0.24, 0.30, 0.30), "horse")                 # torso
+        driver_arms(m, -0.22, 0.24, 1.02, "horse", 0.30, "mane")
+        m.cyl((-0.22, 0, 1.20), (-0.22, 0, 1.30), 0.25, 0.20, "red", n=10)     # bandana
+        m.cyl((-0.24, 0, 1.25), (-0.18, 0, 1.42), 0.17, m="horse", n=8)        # neck
+        m.ellip((-0.16, 0, 1.44), (0.22, 0.19, 0.20), "horse")                 # head
+        m.cyl((-0.05, 0, 1.42), (0.50, 0, 1.18), 0.16, 0.12, "horse", n=8)     # long muzzle
+        m.ellip((0.51, 0, 1.17), (0.09, 0.125, 0.115), "mane", rows=4, cols=8) # nose
+        m.hexa([(-0.03, -0.07, 1.51), (0.50, -0.07, 1.25), (0.50, 0.07, 1.25), (-0.03, 0.07, 1.51),
+                (0.0, -0.07, 1.60), (0.53, -0.07, 1.33), (0.53, 0.07, 1.33), (0.0, 0.07, 1.60)], "white")   # blaze
+        m.box(-0.04, 0.04, 0.17, 0.21, 1.46, 1.53, "dark"); m.box(-0.04, 0.04, -0.21, -0.17, 1.46, 1.53, "dark")
+        m.box(-0.46, -0.34, -0.08, 0.08, 1.06, 1.60, "mane")                   # mane
+        m.cyl((-0.18, 0, 1.60), (-0.18, 0, 1.64), 0.44, m="hat", n=12)         # ten-gallon hat
+        m.cyl((-0.18, 0, 1.64), (-0.18, 0, 1.71), 0.225, m="mane", n=10)
+        m.cyl((-0.18, 0, 1.71), (-0.18, 0, 1.89), 0.20, 0.23, "hat", n=10)
+        for y in (0.35, -0.35):                                                # ears through the brim
+            m.cyl((-0.24, y, 1.60), (-0.28, y*1.3, 2.0), 0.13, 0.0, "horse", n=6)
+    return m, dict(focus=(-0.05, 0, 1.44), ppu=28)
+
+def racer_brrnard():
+    m = Model(dict(
+        snow=mat([(255, 255, 255), (216, 232, 252), (160, 188, 230)]),
+        wood=mat([(230, 168, 94), (178, 114, 58), (112, 68, 38)]),
+        steel=mat([(204, 236, 255), (130, 184, 230), (74, 116, 174)]),
+        fan=mat([(120, 232, 255), (60, 190, 240)], glow=True, w=2),
+        hat=mat([(76, 72, 96), (40, 36, 56), (20, 18, 32)]),
+        red=mat([(255, 96, 84), (214, 40, 50)], w=1.5),
+        green=mat([(90, 216, 150), (38, 150, 104)], w=1.5),
+        carrot=mat([(255, 164, 50), (228, 102, 30)], w=3),
+        stick=mat([(156, 104, 62), (98, 62, 40)], w=2),
+        dark=DARK,
+    ))
+    for y in (0.56, -0.56):                                                    # steel runners
+        m.box(-1.0, 0.86, y - 0.04, y + 0.04, 0.0, 0.08, "steel")
+        m.cyl((0.84, y, 0.04), (1.12, y, 0.36), 0.04, m="steel", n=5)
+        for x in (-0.70, 0.0, 0.62):
+            m.box(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0.08, 0.30, "steel")
+    m.box(-0.95, 0.80, -0.54, 0.54, 0.30, 0.40, "wood")                        # toboggan deck
+    m.box(-0.95, 0.80, 0.54, 0.56, 0.32, 0.38, "steel"); m.box(-0.95, 0.80, -0.56, -0.54, 0.32, 0.38, "steel")
+    m.cyl((0.88, -0.54, 0.58), (0.88, 0.54, 0.58), 0.18, m="wood", n=10)       # curled front
+    m.cyl((0.62, 0, 0.40), (0.38, 0, 1.10), 0.035, m="stick", n=5)             # steering post
+    m.box(-0.98, -0.86, -0.06, 0.06, 0.40, 0.60, "steel")                      # fan mount
+    m.cyl((-0.88, 0, 0.72), (-1.08, 0, 0.72), 0.30, m="hat", n=12, cap="fan", ring="hat", inner=0.74)   # rear fan
+    m.box(-1.095, -1.08, -0.035, 0.035, 0.50, 0.94, "hat"); m.box(-1.095, -1.08, -0.22, 0.22, 0.685, 0.755, "hat")
+    m.ellip((-1.10, 0, 0.72), 0.07, "steel", rows=3, cols=6)
+    with m.tagged("driver"):
+        m.ellip((-0.25, 0, 0.74), (0.36, 0.38, 0.34), "snow")                  # three snowballs
+        m.ellip((-0.22, 0, 1.14), (0.27, 0.28, 0.25), "snow")
+        m.ellip((-0.20, 0, 1.46), 0.21, "snow")
+        driver_arms(m, -0.15, 0.24, 1.14, "stick", 0.34, "stick", 1.10)
+        m.box(-0.03, 0.03, 0.06, 0.13, 1.50, 1.57, "dark"); m.box(-0.03, 0.03, -0.13, -0.06, 1.50, 1.57, "dark")   # coal eyes
+        m.cyl((-0.02, 0, 1.45), (0.30, 0, 1.42), 0.06, 0.0, "carrot", n=6)     # carrot nose
+        m.ellip((0.05, 0, 1.20), 0.04, "dark", rows=3, cols=6); m.ellip((0.05, 0, 1.07), 0.04, "dark", rows=3, cols=6)
+        m.cyl((-0.21, 0, 1.27), (-0.21, 0, 1.36), 0.24, m="red", n=10)         # striped scarf
+        for i, (x0, x1, z, y) in enumerate(((-0.40, -0.62, 1.32, -0.14), (-0.62, -0.84, 1.40, -0.22),
+                                            (-0.84, -1.06, 1.48, -0.30), (-1.06, -1.22, 1.54, -0.36))):
+            m.box(x1, x0, y - 0.08, y + 0.08, z - 0.08, z + 0.08, ("green", "red")[i % 2])
+        m.cyl((-0.20, 0, 1.62), (-0.20, 0, 1.66), 0.30, m="hat", n=12)         # top hat
+        m.cyl((-0.20, 0, 1.66), (-0.20, 0, 1.73), 0.20, m="red", n=10)
+        m.cyl((-0.20, 0, 1.73), (-0.20, 0, 1.95), 0.19, m="hat", n=10)
+    return m, dict(focus=(-0.10, 0, 1.44), ppu=28)
+
+RACERS = [racer_bruno, racer_pip, racer_hex, racer_gull, racer_rex, racer_volt, racer_clanks, racer_granny,
+          racer_gus, racer_zorblax, racer_buck, racer_brrnard]
+RACER_NAMES = ["BRUNO", "PIP-8", "MADAME HEX", "CAP'N GULLBEARD", "TINY REX", "VOLT VEGA", "SIR CLANKS", "GRANNY GOGGLES",
+               "GUTTER GUS", "ZORBLAX", "BUCK WILDER", "BRRNARD"]
 
 def render_racer(model):
     frames = []
@@ -1939,6 +2139,477 @@ def bake_box(name, builder, wpp=BOX_WPP, ss=3):
     return {"name": "box_" + name, "w": W, "h": H, "angles": 5, "ax": W//2, "ay": H, "wpp": wpp, "imgs": imgs, "pal": pal,
             "dims": (hx, hy, top)}
 
+# ================================================================================================
+# COYOTE JUNCTION's main street. Its buildings are boxes too, but painted rather than modelled:
+# a false-fronted frontier store is a plank box whose whole character is on its face, so each
+# wall is drawn flat on, texel for texel, and nothing stands proud of the box to leave a hole
+# at a corner (the porch, its posts and the boardwalk are part of the picture). What rises above
+# the roof is the false front: on the front face it is the top of the picture, on each side face
+# a board's thickness at the front edge, on the back its bare boards.
+# Everything below is measured in face texels, two to a world unit, x across and z up from the
+# ground. A building's colors are a dict of names; with ink that is at most 31 of them.
+# ================================================================================================
+import random
+WEST_WPP = 0.5
+
+class _Wall:
+    def __init__(self, cols, w, h):
+        self.cols = cols; self.w = int(w); self.h = int(h)
+        self.im = Image.new("L", (self.w, self.h), 0)
+    def c(self, k): return k if isinstance(k, int) else self.cols[k]
+    def arr(self): return np.array(self.im, np.uint8)
+    def put(self, a): self.im = Image.fromarray(a.astype(np.uint8), "L")
+    def r(self, x, z, w, h, k):
+        """a w x h rectangle, its lower left corner at (x, z)"""
+        if w > 0 and h > 0: ImageDraw.Draw(self.im).rectangle([x, self.h - z - h, x + w - 1, self.h - z - 1], fill=self.c(k))
+    def poly(self, pts, k): ImageDraw.Draw(self.im).polygon([(x, self.h - 1 - z) for x, z in pts], fill=self.c(k))
+    def line(self, pts, k, width=1): ImageDraw.Draw(self.im).line([(x, self.h - 1 - z) for x, z in pts], fill=self.c(k), width=width)
+    def ell(self, x, z, w, h, k): ImageDraw.Draw(self.im).ellipse([x, self.h - z - h, x + w - 1, self.h - z - 1], fill=self.c(k))
+    def text(self, s, cx, z, k, scale=1):
+        """a word in the game's own 5x7 letters, centred on cx, its feet at z"""
+        mk = _txt(s, scale); a = self.arr()
+        a[_place(a.shape, mk, cx - mk.shape[1]//2, self.h - z - mk.shape[0])] = self.c(k)
+        self.put(a)
+    def remap(self, x, z, w, h, table):
+        """recolor inside a rectangle: how a shadow falls across boards"""
+        a = self.arr(); sub = a[max(0, self.h - z - h):self.h - z, max(0, x):x + w]; out = sub.copy()
+        for src, dst in table.items(): out[sub == self.c(src)] = self.c(dst)
+        sub[...] = out; self.put(a)
+
+_SHADE = {"w0": "w1", "w1": "w2", "w2": "w3"}
+
+def _clap(F, rng, x, z, w, h, step=6):
+    """weathered clapboard: boards of uneven tone, a shadow under each lap, butt joints and nicks"""
+    zz = z
+    while zz < z + h:
+        hh = min(step, z + h - zz); xx = x
+        while xx < x + w:
+            ln = min(rng.randint(20, 56), x + w - xx)
+            F.r(xx, zz, ln, hh, "w0" if rng.random() < 0.34 else "w1")
+            if xx > x: F.r(xx, zz, 1, hh, "w2")
+            xx += ln
+        F.r(x, zz, w, 1, "w2")
+        zz += hh
+    for _ in range(w*h//150):
+        F.r(x + rng.randrange(w), z + rng.randrange(h), rng.choice((1, 2, 2, 3)), 1, "w2")
+
+def _batten(F, rng, x, z, w, h, step=8):
+    """a barn's upright boards with a batten over each joint"""
+    xx = x
+    while xx < x + w:
+        ww = min(step, x + w - xx)
+        F.r(xx, z, ww, h, "w0" if rng.random() < 0.34 else "w1")
+        if rng.random() < 0.5: F.r(xx, z + rng.randrange(h), ww, 1, "w2")
+        F.r(xx, z, 1, h, "w2")
+        xx += ww
+    for _ in range(w*h//200):
+        F.r(x + rng.randrange(w), z + rng.randrange(h), 1, rng.choice((2, 3, 4)), "w2")
+
+def _window(F, x, z, w, h, nx=2, ny=2, lit=True, frame=("t0", "t1"), sill=True):
+    F.r(x, z, w, h, frame[0]); F.r(x, z, w, 1, frame[1]); F.r(x + w - 1, z, 1, h, frame[1])
+    gx, gz, gw, gh = x + 2, z + 2, w - 4, h - 4
+    if lit:
+        F.r(gx, gz, gw, gh, "l0"); F.r(gx, gz + gh - max(2, gh//4), gw, max(2, gh//4), "l1")
+    else:
+        F.r(gx, gz, gw, gh, "g1")
+        a = F.arr(); sub = a[F.h - gz - gh:F.h - gz, gx:gx + gw]
+        yy, xx = np.mgrid[0:sub.shape[0], 0:sub.shape[1]]
+        sub[((xx + yy) % 13 < 2) & (xx + yy < sub.shape[0] + 6)] = F.c("g0"); F.put(a)   # a glint across the dark glass
+    for i in range(1, nx): F.r(gx + i*gw//nx, gz, 1, gh, frame[0])
+    for j in range(1, ny): F.r(gx, gz + j*gh//ny, gw, 1, frame[0])
+    if sill:
+        F.r(x - 1, z - 2, w + 2, 2, frame[0]); F.r(x - 1, z - 3, w + 2, 1, frame[1])
+
+def _door(F, x, z, w, h, leaves=1, glass=None, frame=("t0", "t1"), wood=("wd0", "wd1", "wd2")):
+    """a panelled door in its frame; glass: 'lit' or 'dark' upper panels"""
+    F.r(x, z, w, h, frame[0]); F.r(x + w - 1, z, 1, h, frame[1]); F.r(x, z + h - 1, w, 1, frame[1])
+    ix, iw, ih = x + 2, w - 4, h - 3
+    F.r(ix, z, iw, ih, wood[1])
+    lw = iw//leaves
+    for i in range(leaves):
+        lx = ix + i*lw
+        if i: F.r(lx, z, 1, ih, wood[2])
+        lo = ih*4//10
+        F.r(lx + 2, z + 3, lw - 4, lo - 3, wood[2]); F.r(lx + 3, z + 4, lw - 6, lo - 5, wood[0])
+        ux, uz, uw, uh = lx + 2, z + lo + 3, lw - 4, ih - lo - 6
+        F.r(ux, uz, uw, uh, wood[2])
+        if glass == "lit": F.r(ux + 1, uz + 1, uw - 2, uh - 2, "l0"); F.r(ux + 1, uz + uh - 1 - max(2, uh//4), uw - 2, max(2, uh//4), "l1")
+        elif glass == "dark": F.r(ux + 1, uz + 1, uw - 2, uh - 2, "g1"); F.line([(ux + 1, uz + uh//2), (ux + uw//2, uz + uh - 2)], "g0")
+        else: F.r(ux + 1, uz + 1, uw - 2, uh - 2, wood[0])
+        F.r(lx + (lw - 3 if i == 0 else 2), z + lo + 1, 1, 2, "l0")   # the knob
+
+def _batwing(F, x, z, w, h, frame=("t0", "t1")):
+    """a saloon's doorway: lamplight inside, and a pair of louvred half doors hung across it"""
+    F.r(x, z, w, h, frame[0]); F.r(x + w - 1, z, 1, h, frame[1]); F.r(x, z + h - 1, w, 1, frame[1])
+    ix, iw, ih = x + 2, w - 4, h - 3
+    F.r(ix, z, iw, ih, "dk")
+    F.r(ix + 3, z + ih - 13, iw - 6, 9, "l1"); F.r(ix + 5, z + ih - 11, iw - 10, 5, "l0")   # the room's lamp glow
+    F.r(ix, z, iw, 3, "wd2")                                                                   # floorboards inside
+    lw = iw//2
+    for i in (0, 1):
+        lx = ix + i*lw + i
+        ww = lw - 1
+        hi, lo = (27, 22) if i == 0 else (22, 27)   # tops curve down to the middle
+        F.poly([(lx, z + 9), (lx + ww - 1, z + 9), (lx + ww - 1, z + (lo if i == 0 else hi)), (lx, z + (hi if i == 0 else lo))], "wd1")
+        for zz in range(z + 12, z + 22, 3): F.r(lx + 2, zz, ww - 4, 1, "wd2")
+        F.r(lx, z + 9, ww, 1, "wd2"); F.r(lx, z + 10, 1, 12, "wd0") if i == 0 else F.r(lx + ww - 1, z + 10, 1, 12, "wd0")
+
+def _porch(F, x, z, w, h, cols=("r0", "r1", "r2"), fascia="t1"):
+    """a lean-to shingle roof seen flat on: courses of shingles, a lit top edge, a fascia board at the eave"""
+    F.r(x, z, w, h, cols[1])
+    for row, zz in enumerate(range(z + 2, z + h - 2, 3)):
+        F.r(x, zz, w, 1, cols[2])
+        for xx in range(x + (row % 2)*3, x + w, 6): F.r(xx, zz + 1, 1, 2, cols[2])
+    F.r(x, z + h - 2, w, 2, cols[0]); F.r(x, z, w, 2, fascia)
+
+def _post(F, x, z, h, brace=True):
+    F.r(x, z, 3, h, "wd1"); F.r(x, z, 1, h, "wd0"); F.r(x + 2, z, 1, h, "wd2")
+    if brace:
+        for k in range(4):
+            F.r(x - 1 - k, z + h - 4 + k, 1, 1, "wd1"); F.r(x + 3 + k, z + h - 4 + k, 1, 1, "wd2")
+
+def _walk(F, x=0, w=None, h=4):
+    """the boardwalk's edge along the foot of the wall"""
+    w = F.w - x if w is None else w
+    F.r(x, 0, w, h, "wd1"); F.r(x, h - 1, w, 1, "wd0"); F.r(x, 0, w, 1, "wd2")
+    for xx in range(x + 5, x + w, 9): F.r(xx, 1, 1, h - 2, "wd2")
+
+def _cornice(F, x, z, w, h=7, cols=("t0", "t1")):
+    """the false front's cap: a moulding on a row of brackets"""
+    F.r(x, z + h - 3, w, 3, cols[0]); F.r(x, z + h - 4, w, 1, cols[1])
+    for xx in range(x + 3, x + w - 5, 9):
+        F.r(xx, z, 3, h - 4, cols[0]); F.r(xx + 2, z, 1, h - 4, cols[1])
+
+def _sign(F, x, z, w, h, bg, border, lines, gap=3):
+    """a painted board; lines: (word, color, scale) from the top down"""
+    F.r(x, z, w, h, border); F.r(x + 2, z + 2, w - 4, h - 4, bg)
+    tot = sum(7*s for _, _, s in lines) + gap*(len(lines) - 1)
+    top = z + (h + tot)//2
+    for (s, k, sc) in lines:
+        top -= 7*sc; F.text(s, x + w//2, top, k, sc); top -= gap
+
+def _awning(F, x, z, w, h, a=("a0", "a1"), b=("b0", "b1"), stripe=6, valance=4):
+    """a striped canvas awning: the slope in the light, the hanging edge scalloped and in its shade"""
+    for i, xx in enumerate(range(x, x + w, stripe)):
+        ww = min(stripe, x + w - xx); c = a if i % 2 == 0 else b
+        F.r(xx, z + valance, ww, h - valance, c[0]); F.r(xx, z + 1, ww, valance - 1, c[1])
+        F.r(xx + 1, z, ww - 2, 1, c[1])
+    F.r(x, z + h - 1, w, 1, "t1")
+
+def _star(F, cx, cz, r, k, edge="ink"):
+    def pts(rr): return [(cx + (rr if i % 2 == 0 else rr*0.42)*math.sin(math.pi*i/5), cz + (rr if i % 2 == 0 else rr*0.42)*math.cos(math.pi*i/5)) for i in range(10)]
+    if edge: F.poly(pts(r + 1.6), edge)
+    F.poly(pts(r), k)
+
+def _lantern(F, x, z):
+    F.r(x, z, 4, 6, "ink"); F.r(x + 1, z + 1, 2, 4, "l0"); F.r(x + 1, z + 6, 2, 2, "ink")
+
+def _barrel(F, x, z, w=10, h=13):
+    F.r(x + 1, z, w - 2, h, "wd1"); F.r(x, z + 2, w, h - 4, "wd1"); F.r(x + 2, z + 1, 2, h - 2, "wd0")
+    for zz in (z + 2, z + h - 4): F.r(x, zz, w, 1, "wd2")
+    F.r(x + 1, z + h - 1, w - 2, 1, "wd2"); F.r(x + w - 1, z + 2, 1, h - 4, "wd2")
+
+def _crate(F, x, z, w=11, h=10):
+    F.r(x, z, w, h, "wd1"); F.r(x, z, w, 1, "wd2"); F.r(x, z + h - 1, w, 1, "wd0"); F.r(x, z, 1, h, "wd0"); F.r(x + w - 1, z, 1, h, "wd2")
+    F.line([(x + 1, z + 1), (x + w - 2, z + h - 2)], "wd2")
+
+def _rail(F, x, z, w, h, k="t0", k2="t1"):
+    """a balcony railing"""
+    for xx in range(x + 1, x + w, 3): F.r(xx, z, 1, h, k)
+    F.r(x, z + h - 2, w, 2, k); F.r(x, z + h - 3, w, 1, k2); F.r(x, z, w, 1, k)
+
+_WEST_COMMON = dict(
+    wd0=(196, 148, 100), wd1=(150, 106, 72), wd2=(104, 70, 56),          # bare timber: posts, boardwalk, doors
+    r0=(156, 116, 100), r1=(116, 82, 76), r2=(82, 56, 62),               # shingles
+    l0=(255, 240, 150), l1=(255, 188, 84),                               # lamplight
+    g0=(112, 138, 176), g1=(60, 74, 114),                                # dark glass
+    dk=(52, 32, 40), bk=(128, 94, 72),                                   # indoors; the back of a false front
+)
+
+def _grow(im):
+    # (as bake_box: a face reaches a texel past its box, so no seam of floor shows down a corner)
+    grown = im.copy()
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        src = np.roll(im, (dy, dx), axis=(0, 1))
+        if dy == 1: src[0, :] = 0
+        if dy == -1: src[-1, :] = 0
+        if dx == 1: src[:, 0] = 0
+        if dx == -1: src[:, -1] = 0
+        take = (grown == 0) & (src > 0)
+        grown[take] = src[take]
+    return grown
+
+def _west_box(name, W, D, Hb, crown, cols, front, seed, boards=_clap, side=None, back=None):
+    """One building as a box's five faces. W across the front (the model's y), D deep (x), Hb up to
+    the roof; crown: the false front above the roof, as polygons [(x, z), ...] on the front face.
+    front(F, rng) paints the front over its boards; side(F, rng) a side wall, drawn with the
+    street to its right; back(F, rng) the back wall."""
+    full = dict(cols); full.update((k, v) for k, v in _WEST_COMMON.items() if k not in cols)
+    names = {"ink": 1}; pal = [T, INK]
+    for k, c in full.items():
+        names[k] = len(pal); pal.append(tuple(c) + (255,))
+    assert len(pal) <= 32, (name, len(pal))
+    rng = random.Random(seed)
+    Ht = int(max([Hb] + [z for p in crown for _, z in p]))
+    mask = np.zeros((Ht, W), bool); mask[Ht - Hb:, :] = True
+    for p in crown: mask |= _poly((Ht, W), [(x, Ht - z) for x, z in p])
+    F = _Wall(names, W, Ht); boards(F, rng, 0, 0, W, Ht); front(F, rng)
+    fr = F.arr(); fr[~mask] = 0
+    sides = []
+    for col in (0, W - 1):   # the wall at the front's left edge, then at its right
+        S = _Wall(names, D, Ht); boards(S, rng, 0, 0, D, Hb)
+        S.r(0, 0, D, 2, "w3")
+        if side: side(S, rng)
+        S.r(0, Hb - 4, D, 4, "r1"); S.r(0, Hb - 1, D, 1, "r0"); S.r(0, Hb - 4, D, 1, "r2")   # the roof's edge
+        for x in (0, D - 3): S.r(x, 0, 3, Hb - 4, "t0"); S.r(x + 2, 0, 1, Hb - 4, "t1")      # corner boards
+        S.r(D - 3, 0, 3, int(mask[:, col].sum()), "t0"); S.r(D - 3, 0, 1, int(mask[:, col].sum()), "t1")   # the false front, edge on
+        a = S.arr()
+        sides.append(a if col == 0 else a[:, ::-1].copy())
+    B = _Wall(names, W, Ht); B.r(0, 0, W, Ht, "bk")
+    for x in range(6, W, 18): B.r(x, Hb, 2, Ht - Hb, "wd2")                                    # its studs
+    B.r(0, Hb + 5, W, 2, "wd2")
+    boards(B, rng, 0, 0, W, Hb); B.r(0, 0, W, 2, "w3")
+    if back: back(B, rng)
+    else:
+        _door(B, W//2 - 22, 2, 18, 40); _window(B, W//2 + 10, 20, 18, 18, lit=False)
+    B.r(0, Hb - 4, W, 4, "r1"); B.r(0, Hb - 1, W, 1, "r0"); B.r(0, Hb - 4, W, 1, "r2")
+    for x in (0, W - 3): B.r(x, 0, 3, Hb - 4, "t0"); B.r(x + 2, 0, 1, Hb - 4, "t1")
+    bk = B.arr(); bk[~mask[:, ::-1]] = 0
+    L = _Wall(names, W, D); L.r(0, 0, W, D, "r1")                                              # the roof from above
+    for z in range(0, D, 5): L.r(0, z, W, 1, "r2")
+    L.r(0, D - 2, W, 2, "t0")
+    Wc = max(W, D) + 2; Hc = max(Ht, D) + 2
+    def stand(a):
+        c = np.zeros((Hc, Wc), np.uint8); h, w = a.shape
+        c[Hc - h:, Wc//2 - w//2:Wc//2 - w//2 + w] = a
+        return _grow(c)
+    lid = np.zeros((Hc, Wc), np.uint8)
+    lid[Hc//2 - D//2:Hc//2 - D//2 + D, Wc//2 - W//2:Wc//2 - W//2 + W] = L.arr()
+    imgs = [stand(bk), stand(sides[0]), stand(fr), stand(sides[1]), _grow(lid)]
+    return {"name": "box_" + name, "w": Wc, "h": Hc, "angles": 5, "ax": Wc//2, "ay": Hc, "wpp": WEST_WPP, "imgs": imgs, "pal": pal,
+            "dims": (D*WEST_WPP/2, W*WEST_WPP/2, Ht*WEST_WPP)}
+
+# ---- the buildings. North side of the street (shallow: the road doubles back close behind) ----
+def west_saloon():
+    cols = dict(w0=(238, 184, 80), w1=(214, 154, 60), w2=(166, 110, 48), w3=(122, 78, 44),      # ochre
+                t0=(160, 56, 48), t1=(108, 34, 40), c0=(252, 236, 196), c1=(216, 190, 144))
+    def front(F, rng):
+        W = F.w
+        F.remap(0, 40, W, 12, _SHADE)                                   # the porch's shadow on the wall
+        _window(F, 12, 16, 30, 26, nx=3); _window(F, 94, 16, 30, 26, nx=3)
+        _batwing(F, 55, 4, 26, 44)
+        _lantern(F, 49, 36); _lantern(F, 83, 36)
+        _sign(F, 10, 68, 116, 29, "c0", "t1", [("SALOON", "t0", 3)])
+        F.r(12, 70, 112, 1, "c1")
+        _cornice(F, 0, 100, W, 8)
+        F.r(34, 108, 68, 12, "w1"); F.r(34, 117, 68, 3, "t0"); F.r(34, 116, 68, 1, "t1")
+        F.r(34, 108, 2, 9, "t0"); F.r(100, 108, 2, 9, "t0")
+        for k in range(7):                                              # a sunburst in the raised middle
+            a = math.pi*(k + 0.5)/7
+            F.line([(68, 108), (68 + 24*math.cos(a), 108 + 8.5*math.sin(a))], "t0" if k % 2 == 0 else "c0")
+        F.ell(63, 104, 10, 9, "c0")
+        _porch(F, 0, 52, W, 11)
+        for x in (2, 46, 87, 131): _post(F, x, 4, 48)
+        _walk(F); _barrel(F, 5, 4); _barrel(F, 121, 4)
+    def side(F, rng): _window(F, 12, 18, 16, 22, nx=1, lit=True)
+    return _west_box("saloon", 136, 40, 88, [[(0, 88), (136, 88), (136, 108), (0, 108)], [(34, 108), (101, 108), (101, 120), (34, 120)]],
+                     cols, front, 11, side=side)
+
+def west_store():
+    cols = dict(w0=(196, 212, 222), w1=(166, 186, 204), w2=(124, 144, 172), w3=(94, 108, 140),  # pale blue-grey
+                t0=(250, 250, 244), t1=(196, 202, 214),
+                a0=(226, 64, 56), a1=(164, 38, 48), b0=(252, 244, 222), b1=(206, 196, 180),     # the awning
+                s0=(60, 76, 120), p0=(120, 190, 96), p1=(240, 150, 60))                         # sign paint; goods in the window
+    def front(F, rng):
+        W = F.w
+        F.remap(0, 40, W, 10, _SHADE)
+        for x in (8, 84):                                               # shop windows with stock on show
+            _window(F, x, 14, 36, 28, nx=2, ny=1)
+            for i, (dx, k, hh) in enumerate(((3, "p0", 7), (9, "a0", 10), (20, "p1", 6), (26, "s0", 9))):
+                F.r(x + 2 + dx, 16, 5, hh, k); F.r(x + 2 + dx, 16 + hh, 5, 1, "ink")
+            F.r(x + 2, 16, 32, 2, "wd1")
+        _door(F, 52, 4, 24, 42, leaves=2, glass="lit")
+        _sign(F, 12, 66, 104, 36, "s0", "t0", [("GENERAL", "b0", 2), ("STORE", "b0", 2)], gap=4)
+        _cornice(F, 0, 101, W, 7)
+        _awning(F, 2, 46, W - 4, 16)
+        _walk(F); _crate(F, 38, 4); _crate(F, 40, 14, 9, 8); _barrel(F, 78, 4)
+    def side(F, rng): _window(F, 12, 20, 16, 20, nx=1, lit=False)
+    return _west_box("store", 128, 40, 88, [[(0, 88), (128, 88), (128, 108), (0, 108)]], cols, front, 23, side=side)
+
+def west_sheriff():
+    cols = dict(w0=(178, 136, 98), w1=(148, 108, 80), w2=(108, 76, 62), w3=(80, 56, 50),         # raw timber
+                t0=(96, 70, 60), t1=(64, 46, 46), c0=(248, 232, 196), c1=(206, 184, 150),
+                s0=(255, 214, 74), s1=(214, 150, 40), i0=(150, 156, 176), i1=(84, 88, 112))     # the star; iron
+    def front(F, rng):
+        W = F.w
+        F.remap(0, 40, W, 10, _SHADE)
+        _door(F, 12, 4, 24, 42, frame=("t0", "t1"))
+        F.r(18, 30, 12, 9, "t1"); F.r(19, 31, 10, 7, "g1")              # a spy window in the door
+        for xx in (22, 25): F.r(xx, 31, 1, 7, "i0")
+        F.r(42, 22, 10, 14, "c0"); F.r(42, 22, 10, 1, "c1"); F.r(44, 31, 6, 3, "t1"); F.r(44, 27, 6, 1, "t1"); F.r(44, 25, 4, 1, "t1")   # WANTED
+        x, z, w, h = 58, 16, 36, 26                                     # the cell window
+        F.r(x - 2, z - 2, w + 4, h + 4, "i1"); F.r(x, z, w, h, "dk"); F.r(x - 3, z - 4, w + 6, 2, "t1")
+        for xx in range(x + 3, x + w - 1, 5): F.r(xx, z, 2, h, "i0"); F.r(xx + 1, z, 1, h, "i1")
+        F.r(x, z + h//2, w, 2, "i0"); F.r(x, z + h//2 - 1, w, 1, "i1")
+        _sign(F, 8, 60, 88, 22, "c0", "t1", [("SHERIFF", "t1", 2)])
+        _cornice(F, 0, 85, W, 7, cols=("t0", "t1"))
+        F.r(34, 92, 36, 18, "w1"); F.r(34, 107, 36, 3, "t0"); F.r(34, 92, 2, 15, "t0"); F.r(68, 92, 2, 15, "t0")
+        _star(F, 52, 97, 8, "s0"); F.r(51, 96, 2, 2, "s1")
+        _porch(F, 0, 50, W, 9)
+        for x in (2, 99): _post(F, x, 4, 46)
+        _walk(F); _lantern(F, 38, 40)
+    def side(F, rng):
+        F.r(10, 24, 20, 16, "i1"); F.r(12, 26, 16, 12, "dk")
+        for xx in range(14, 27, 4): F.r(xx, 26, 2, 12, "i0")
+    return _west_box("sheriff", 104, 40, 76, [[(0, 76), (104, 76), (104, 92), (0, 92)], [(34, 92), (69, 92), (69, 110), (34, 110)]],
+                     cols, front, 37, side=side)
+
+def west_hotel():
+    cols = dict(w0=(160, 186, 150), w1=(132, 160, 130), w2=(98, 126, 110), w3=(72, 96, 94),      # sage green
+                t0=(252, 240, 210), t1=(206, 188, 156), s0=(64, 92, 84), k0=(190, 70, 70))      # cream trim; sign; curtains
+    def front(F, rng):
+        W = F.w
+        F.remap(0, 46, W, 10, _SHADE); F.remap(0, 100, W, 10, _SHADE)
+        _window(F, 10, 16, 28, 30, nx=2); _window(F, 90, 16, 28, 30, nx=2)
+        _door(F, 50, 4, 28, 46, leaves=2, glass="lit")
+        for i, x in enumerate((10, 90)):                                # upstairs: windows, one dark, and the balcony door
+            _window(F, x, 70, 28, 28, nx=2, lit=(i == 0))
+            if i == 0: F.r(x + 2, 72, 5, 24, "k0"); F.r(x + 21, 72, 5, 24, "k0")
+        _door(F, 54, 62, 20, 38, glass="dark")
+        F.r(0, 56, W, 6, "wd1"); F.r(0, 60, W, 2, "wd0"); F.r(0, 56, W, 1, "wd2")    # the balcony floor
+        _rail(F, 0, 62, W, 14)
+        _sign(F, 16, 120, 96, 27, "s0", "t0", [("HOTEL", "t0", 3)])
+        _cornice(F, 0, 145, W, 7)
+        _porch(F, 0, 110, W, 9)
+        for x in (2, 44, 81, 123): _post(F, x, 4, 52); _post(F, x, 62, 48)
+        _walk(F)
+    def side(F, rng):
+        _window(F, 12, 20, 16, 22, nx=1, lit=False); _window(F, 12, 74, 16, 22, nx=1, lit=True)
+        F.r(0, 56, F.w, 2, "t1")
+    def back(F, rng):
+        _door(F, 20, 2, 18, 40); _window(F, 80, 20, 20, 20, lit=False)
+        _window(F, 22, 76, 20, 22, lit=True); _window(F, 82, 76, 20, 22, lit=False)
+    return _west_box("hotel", 128, 40, 140, [[(0, 140), (128, 140), (128, 152), (0, 152)]], cols, front, 41, side=side, back=back)
+
+# ---- south side (room to be deep) ----
+def west_livery():
+    cols = dict(w0=(186, 62, 48), w1=(154, 44, 44), w2=(112, 30, 40), w3=(80, 24, 36),           # barn red
+                t0=(246, 238, 222), t1=(198, 188, 176), h0=(240, 208, 104), h1=(196, 150, 64))  # white trim; hay
+    def xdoor(F, x, z, w, h):
+        F.r(x, z, w, h, "w1"); F.r(x, z, w, 1, "w2")
+        for xx in range(x + 4, x + w, 6): F.r(xx, z, 1, h, "w2")
+        F.line([(x + 1, z + 1), (x + w - 2, z + h - 2)], "t0", 3); F.line([(x + 1, z + h - 2), (x + w - 2, z + 1)], "t0", 3)
+        for (a, b, c, d) in ((x, z, w, 3), (x, z + h - 3, w, 3), (x, z, 3, h), (x + w - 3, z, 3, h)): F.r(a, b, c, d, "t0")
+        F.r(x, z, w, 1, "t1"); F.r(x + w - 1, z, 1, h, "t1")
+    def front(F, rng):
+        W = F.w
+        F.r(46, 2, 68, 56, "t0"); F.r(48, 2, 64, 52, "dk")
+        xdoor(F, 49, 2, 30, 52); xdoor(F, 81, 2, 30, 52)
+        F.r(79, 2, 2, 52, "dk"); F.r(48, 2, 64, 1, "ink")
+        for x in (14, 128): _window(F, x, 26, 20, 20, lit=False)
+        _sign(F, 40, 62, 80, 20, "t0", "t1", [("LIVERY", "w2", 2)])
+        F.r(66, 86, 28, 28, "t0"); F.r(68, 86, 24, 26, "dk")           # the hayloft, a bale showing
+        F.r(69, 86, 22, 12, "h0"); F.r(69, 86, 22, 2, "h1"); F.r(69, 92, 22, 1, "h1"); F.r(79, 86, 1, 12, "h1")
+        F.r(78, 116, 4, 6, "wd2"); F.r(79, 112, 2, 5, "ink")           # the hoist beam's end and its hook
+        F.poly([(0, 94), (0, 98), (80, 126), (160, 98), (160, 94), (80, 122)], "t0"); F.line([(0, 94), (80, 122), (160, 94)], "t1")   # barge boards
+        F.r(0, 0, W, 2, "w3")
+        _lantern(F, 38, 40); _lantern(F, 118, 40); _barrel(F, 4, 2); _crate(F, 142, 2, 12, 11)
+    def side(F, rng):
+        for x in (14, 44): _window(F, x, 26, 16, 16, nx=1, lit=False)
+    return _west_box("livery", 160, 80, 92, [[(0, 92), (160, 92), (160, 100), (80, 128), (0, 100)]], cols, front, 53, boards=_batten, side=side)
+
+def west_bank():
+    cols = dict(w0=(250, 236, 204), w1=(228, 208, 168), w2=(186, 162, 130), w3=(138, 114, 100),  # cream
+                t0=(60, 116, 98), t1=(38, 78, 76), s0=(255, 214, 74), s1=(214, 150, 40),         # dark green trim; gilt
+                c0=(255, 252, 240), c1=(214, 206, 196), i0=(150, 156, 176))
+    def tall(F, x, z, w, h, lit):
+        F.ell(x, z + h - w, w, w, "t0"); F.r(x, z, w, h - w//2, "t0")
+        F.ell(x + 2, z + h - w + 2, w - 4, w - 4, "l0" if lit else "g1"); F.r(x + 2, z + 2, w - 4, h - w//2 - 2, "l0" if lit else "g1")
+        if lit: F.r(x + 2, z + 2, w - 4, 6, "l1")
+        else: F.line([(x + 3, z + h//2), (x + w - 4, z + h - 8)], "g0")
+        F.r(x + w//2, z + 2, 1, h - 4, "t0"); F.r(x + 2, z + h - w//2, w - 4, 1, "t0"); F.r(x + 2, z + (h - w//2)//2, w - 4, 1, "t0")
+        F.r(x - 1, z - 2, w + 2, 2, "c0"); F.r(x - 1, z - 3, w + 2, 1, "c1")
+    def front(F, rng):
+        W = F.w
+        F.r(0, 0, W, 8, "c1"); F.r(0, 7, W, 1, "c0"); F.r(0, 0, W, 1, "w3")          # a stone footing
+        for x in range(9, W, 22): F.r(x, 1, 1, 6, "w3")
+        tall(F, 12, 16, 24, 40, True); tall(F, 92, 16, 24, 40, True)
+        for x in (15, 95):                                                             # tellers' grilles
+            for xx in range(x + 2, x + 18, 4): F.r(xx, 18, 1, 16, "i0")
+        _door(F, 48, 8, 32, 44, leaves=2, glass="dark", frame=("t0", "t1"))
+        F.r(46, 52, 36, 8, "t0"); F.r(49, 54, 30, 4, "l0")                            # transom light
+        F.r(44, 0, 40, 4, "c0"); F.r(40, 0, 48, 2, "c0"); F.r(40, 0, 48, 1, "c1")      # steps
+        F.r(0, 64, W, 24, "t0"); F.r(0, 64, W, 1, "t1"); F.r(0, 86, W, 2, "c0")        # the name band
+        F.text("BANK", W//2 + 1, 66, "t1", 3); F.text("BANK", W//2, 67, "s0", 3)
+        for x in (10, 52, 94): tall(F, x, 96, 24, 34, x != 52)
+        for x in (0, 40, 84, W - 6):                                                   # pilasters
+            if x in (40, 84): F.r(x, 88, 4, 50, "c0"); F.r(x + 3, 88, 1, 50, "c1"); F.r(x - 1, 134, 6, 4, "c0"); continue
+            F.r(x, 0, 6, 138, "c0"); F.r(x + 5, 0, 1, 138, "c1"); F.r(x - 1 if x else 0, 134, 7, 4, "c0")
+        F.r(0, 138, W, 6, "t0"); F.r(0, 138, W, 1, "t1"); F.r(0, 144, W, 4, "c0"); F.r(0, 143, W, 1, "c1")
+        F.poly([(22, 148), (106, 148), (64, 168)], "c0"); F.poly([(30, 150), (98, 150), (64, 165)], "w1")
+        F.ell(57, 150, 14, 14, "t1"); F.ell(59, 152, 10, 10, "c0"); F.r(63, 156, 1, 5, "t1"); F.r(64, 156, 3, 1, "t1")   # the clock
+    def side(F, rng):
+        for z in (20, 96): _window(F, 14, z, 16, 24, nx=1, lit=False); _window(F, 42, z, 16, 24, nx=1, lit=(z > 50))
+        F.r(0, 64, F.w, 3, "t0"); F.r(0, 0, F.w, 8, "c1"); F.r(0, 7, F.w, 1, "c0")
+    return _west_box("bank", 128, 72, 138, [[(0, 138), (128, 138), (128, 148), (0, 148)], [(22, 148), (106, 148), (64, 168)]],
+                     cols, front, 67, side=side)
+
+def _west_shop(name, W, D, Hb, crown, cols, seed, words, lit=True, extra=None, door_x=None, win=28):
+    """a plain one-room shop front: door, two windows, a porch, a painted board"""
+    def front(F, rng):
+        Wd = F.w; dx = Wd//2 - 11 if door_x is None else door_x
+        F.remap(0, 40, Wd, 10, _SHADE)
+        _door(F, dx, 4, 22, 42, glass="lit" if lit else "dark")
+        for x in (8, Wd - 8 - win):
+            if abs(x + win/2 - (dx + 11)) > win/2 + 12: _window(F, x, 16, win, 26, nx=2, lit=lit)
+        sh = 8 + sum(7*s for _, _, s in words) + 3*(len(words) - 1)
+        _sign(F, 4, 62, Wd - 8, sh, "s0", "t1", words)
+        _cornice(F, 0, Hb + (crown[0][2][1] - Hb) - 7, Wd, 7)
+        if extra: extra(F, rng)
+        _porch(F, 0, 50, Wd, 9)
+        for x in (2, Wd - 5): _post(F, x, 4, 46)
+        _walk(F)
+    def side(F, rng):
+        for x in range(12, F.w - 28, 30): _window(F, x, 20, 16, 20, nx=1, lit=False)
+    return _west_box(name, W, D, Hb, crown, cols, front, seed, side=side)
+
+def west_telegraph():
+    cols = dict(w0=(236, 206, 118), w1=(212, 176, 92), w2=(164, 128, 70), w3=(120, 90, 58),      # depot yellow
+                t0=(132, 72, 52), t1=(92, 48, 44), s0=(92, 48, 44), c0=(252, 236, 196))
+    def extra(F, rng):
+        F.r(52, 100, 16, 12, "t0"); F.r(54, 102, 12, 8, "c0")          # the office clock over the name
+        F.r(59, 105, 1, 4, "t1"); F.r(60, 105, 3, 1, "t1")
+        _crate(F, 50, 4, 12, 11)
+    return _west_shop("telegraph", 120, 72, 80, [[(0, 80), (120, 80), (120, 100), (0, 100)], [(50, 100), (69, 100), (69, 114), (50, 114)]],
+                      cols, 71, [("TELEGRAPH", "c0", 2)], extra=extra, door_x=74)
+
+def west_barber():
+    cols = dict(w0=(244, 240, 232), w1=(220, 214, 208), w2=(176, 168, 172), w3=(128, 120, 136),  # whitewash
+                t0=(72, 110, 170), t1=(44, 70, 124), s0=(250, 250, 244), a0=(226, 64, 56), a1=(72, 110, 170))
+    def extra(F, rng):
+        x = 12                                                           # the pole by the door
+        F.r(x, 12, 6, 30, "s0"); F.r(x - 1, 10, 8, 3, "t1"); F.r(x - 1, 41, 8, 3, "t1"); F.r(x + 1, 44, 4, 3, "l0")
+        a = F.arr()
+        for zz in range(13, 41):
+            for xx in range(6):
+                k = (xx + zz) % 9
+                if k < 3: a[F.h - 1 - zz, x + xx] = F.c("a0")
+                elif 4 <= k < 7: a[F.h - 1 - zz, x + xx] = F.c("a1")
+        F.put(a)
+    return _west_shop("barber", 96, 64, 76, [[(0, 76), (96, 76), (96, 92), (0, 92)]], cols, 83,
+                      [("BARBER", "a0", 2)], extra=extra, door_x=30, win=30)
+
+def west_undertaker():
+    cols = dict(w0=(150, 140, 168), w1=(122, 112, 144), w2=(88, 80, 114), w3=(62, 56, 88),       # dusk slate
+                t0=(58, 50, 78), t1=(36, 32, 54), s0=(36, 32, 54), c0=(232, 226, 240))
+    def extra(F, rng):
+        F.poly([(67, 98), (61, 119), (66, 127), (78, 127), (83, 119), (77, 98)], "wd2"); F.poly([(68, 100), (63, 119), (67, 125), (77, 125), (81, 119), (76, 100)], "wd1")   # a coffin lid hung in the gable
+        F.r(71, 104, 2, 17, "c0"); F.r(67, 114, 10, 2, "c0")
+    return _west_shop("undertaker", 144, 72, 80, [[(0, 80), (144, 80), (144, 96), (72, 132), (0, 96)]], cols, 97,
+                      [("UNDERTAKER", "c0", 2)], lit=False, extra=extra)
+
+WEST_BOXES = [west_saloon, west_store, west_sheriff, west_hotel, west_livery, west_bank, west_telegraph, west_barber, west_undertaker]
+
 def bake_set_piece(name, builders, wpp, angles, ss):
     models = [b() for b in builders]
     ppu = 1.0 / wpp
@@ -2775,6 +3446,31 @@ def _word(text, scale, gap, table=None):
         o[:, x:x + g.shape[1]] = g; xs.append(x); x += g.shape[1] + gap
     return o, xs
 
+def _kern_word(text, scale, gap, rows_per_px=None, reach=1):
+    """A word set by its letters' shapes rather than their boxes: each letter moves left until
+    its outline comes `gap` pixels from its neighbour's (looking `reach` rows up and down),
+    which can also open a pair a little wider than a fixed advance. An L lets a Y in over its foot."""
+    gs = [_glyph(ch, scale) for ch in text]
+    adv = [g.shape[1] for g in gs]
+    if rows_per_px: gs = [_shear(g, rows_per_px) for g in gs]
+    h = gs[0].shape[0]
+    o = np.zeros((h, sum(g.shape[1] for g in gs) + gap*len(gs) + 4), bool); xs = []; x = 0
+    for i, g in enumerate(gs):
+        if i:
+            px0, pg = xs[-1], gs[i - 1]
+            right = np.full(h, -10**6)
+            for y in range(h):
+                cols = np.nonzero(pg[y])[0]
+                if len(cols): right[y] = px0 + cols[-1]
+            need = -10**6
+            for y in range(h):
+                cols = np.nonzero(g[y])[0]
+                if len(cols): need = max(need, right[max(0, y - reach):y + reach + 1].max() + 1 + gap - cols[0])
+            x = need if need > -10**6 else px0 + adv[i - 1] + gap   # (wider than a fixed advance where the shapes ask for it)
+        o[:, x:x + g.shape[1]] |= g; xs.append(x)
+    used = np.nonzero(o.any(0))[0]
+    return o[:, :used[-1] + 1], xs
+
 def _font_mask(text):
     o = np.zeros((7, 6*len(text) - 1), bool)
     for i, ch in enumerate(text):
@@ -2795,9 +3491,8 @@ def logo():
            (40, 36, 64, 255), (72, 60, 110, 255)]                                                # 20 checker dark, 21 shadow
     c = np.zeros((Hh, W), np.uint8); S = c.shape
     # --- bottom word: RALLY, big italic flame letters
-    rw, _ = _word("RALLY", 3, 3)
-    rw = _shear(rw, 4)
-    rx, ry = 30, 28
+    rw, _ = _kern_word("RALLY", 3, 0, 4)   # kerned: the Y tucks in over the L's foot
+    rx, ry = 36, 28
     R = _place(S, rw, rx, ry)
     # speed lines streaming off the left of RALLY
     lines = np.zeros(S, bool)
@@ -2808,17 +3503,17 @@ def logo():
     flag = np.zeros(S, bool); chk = np.zeros(S, bool)
     for yy in range(33, 55):
         sh = int(round(1.5*math.sin((yy - 33)/22*math.pi)))
-        for xx in range(181, 197):
+        for xx in range(165, 181):       # (just after the Y)
             X = xx + (54 - yy)//6 + sh
             if 0 <= X < W:
                 flag[yy, X] = True
-                if ((xx - 181)//4 + (yy - 33)//4) % 2: chk[yy, X] = True
+                if ((xx - 165)//4 + (yy - 33)//4) % 2: chk[yy, X] = True
     pole = np.zeros(S, bool); 
     for yy in range(31, 62):
-        X = 179 + (54 - yy)//6
+        X = 163 + (54 - yy)//6
         pole[yy, X:X + 2] = True
     # --- top word: SPROCKET in chrome blue, the O is a golden sprocket
-    tw, xs = _word("SPROCKET", 2, 2)
+    tw, xs = _kern_word("SPROCKET", 2, 1)
     tx, ty = 21, 3
     ox = xs[3]
     tw[:, ox:ox + 18] = False
@@ -2839,7 +3534,8 @@ def logo():
     c[_disc(S, gcx, gcy, 3.4)] = 1
     c[_disc(S, gcx, gcy, 1.6)] = 10
     _emboss(c, R, [14, 14, 15, 15, 16, 16, 17], hi=18, lo=19, ow=0)
-    return _spr(c, pal)
+    used = np.nonzero(c.any(0))[0]   # no empty columns, so the logo centres on what is drawn
+    return _spr(c[:, used[0]:used[-1] + 1].copy(), pal)
 
 PLACE_RAMPS = [
     [(255, 252, 190), (255, 220, 80), (240, 160, 36), (180, 96, 24), (255, 255, 240), (110, 54, 20)],       # gold
@@ -4072,6 +4768,9 @@ def main():
         t1 = time.time()
         sp = bake_box(name, builder); sets.append(sp); boxes.append(sp)
         print(" box %s %dx%d x5, %.1f x %.1f x %.1f (%.1fs)" % ((name, sp["w"], sp["h"]) + tuple(2*d if i < 2 else d for i, d in enumerate(sp["dims"])) + (time.time() - t1,)))
+    for fn in WEST_BOXES:     # painted boxes: COYOTE JUNCTION's main street
+        sp = fn(); sets.append(sp); boxes.append(sp)
+        print(" box %s %dx%d x5, %.1f x %.1f x %.1f (painted)" % ((sp["name"][4:], sp["w"], sp["h"]) + tuple(2*d if i < 2 else d for i, d in enumerate(sp["dims"]))))
     for fn in PAINTED_SETS:   # painted single-view bodies (planets, pendulum)
         sp = fn(); sets.append(sp)
         print(" %s %dx%d (painted)" % (sp["name"], sp["w"], sp["h"]))
@@ -4109,6 +4808,9 @@ def main():
                         bytes(v for fr in frames for v in fr.flatten().tolist())))
     for i, sp in enumerate(portraits):
         entries.append(("portrait%d" % i, 0, sp["w"], sp["h"], 1, 0, 0, 0.0, colors(sp["pal"], 32), bytes(flat_px(sp))))
+    track_pics = [track_art_data.indexed(i) for i in range(len(track_art_data.PICTURES))]
+    for i, (tw, th, tpal, trows) in enumerate(track_pics):
+        entries.append(("trackart%d" % i, 0, tw, th, 1, 0, 0, 0.0, colors(tpal, 32), bytes(v for row in trows for v in row)))
     for sp in sets:
         entries.append(("sp_" + sp["name"], 1, sp["w"], sp["h"], sp["angles"], sp["ax"], sp["ay"], sp["wpp"], colors(sp["pal"], 32),
                         bytes(v for im in sp["imgs"] for v in im.flatten().tolist())))
@@ -4143,7 +4845,8 @@ def main():
                 "// sprite pixel at scale 1. pal has 32 entries, 0 = transparent.\n")
         f.write("struct SetPieceImg { int w, h, angles, anchor_x, anchor_y; float world_per_px; const kv::u8* px; const kv::u32* pal; };\n\n")
         f.write("// ---- racers: 0 Bruno, 1 Pip-8, 2 Madame Hex, 3 Cap'n Gullbeard, 4 Tiny Rex, 5 Volt Vega,\n"
-                "// 6 Sir Clanks, 7 Granny Goggles. Each has its own 32-entry palette (0 transparent).\n"
+                "// 6 Sir Clanks, 7 Granny Goggles, 8 Gutter Gus, 9 Zorblax, 10 Buck Wilder, 11 Brrnard.\n"
+                "// Each has its own 32-entry palette (0 transparent).\n"
                 "// Kart sprites are 0.35 world texels per pixel.\n")
         f.write("constexpr int CHAR_COUNT = %d, KART_ANGLES = %d, KART_SIZE = %d, KART_ANCHOR_X = %d, KART_ANCHOR_Y = %d;\n"
                 % (len(karts), N_ANGLES, SPR, ANCHOR[0], ANCHOR[1]))
@@ -4151,6 +4854,9 @@ def main():
         f.write("inline const kv::u32* k_kart_pal[CHAR_COUNT];            // 32 colors each\n\n")
         f.write("// Portraits: 32x32 head-and-shoulders busts.\n")
         f.write("inline PropImg k_portrait[CHAR_COUNT];\n\n")
+        f.write("// Track pictures for the track select: %dx%d, one per hand-made track, in k_tracks order.\n" % (track_pics[0][0], track_pics[0][1]))
+        f.write("constexpr int TRACK_ART_COUNT = %d;\n" % len(track_pics))
+        f.write("inline PropImg k_track_art[TRACK_ART_COUNT];\n\n")
         f.write("// ---- set pieces ----\n")
         for sp in sets: f.write("inline SetPieceImg k_sp_%s;\n" % sp["name"])
         f.write("\n// ---- boxes: objects drawn as geometry. A box's picture (k_sp_box_*) is five frames: the\n"
@@ -4165,6 +4871,7 @@ def main():
         f.write("inline const ArtSlot k_art_slots[] = {\n")
         for i in range(len(karts)): f.write("    {\"kart%d\", 2, nullptr, %d},\n" % (i, i))
         for i in range(len(portraits)): f.write("    {\"portrait%d\", 0, &k_portrait[%d], %d},\n" % (i, i, i))
+        for i in range(len(track_pics)): f.write("    {\"trackart%d\", 0, &k_track_art[%d], %d},\n" % (i, i, i))
         for sp in sets: f.write("    {\"sp_%s\", 1, &k_sp_%s, 0},\n" % (sp["name"], sp["name"]))
         for name in props: f.write("    {\"%s\", 0, &k_%s, 0},\n" % (name, name))
         f.write("};\n\n")
@@ -4189,7 +4896,7 @@ def _paste(sheet, img, pal, x, y):
 
 def write_preview(karts, kpals, portraits, sets, props):
     BG = (40, 90, 60, 255)
-    # rows: 8 racers x 24 angles + portrait column; set pieces at 4 angles; props
+    # rows: every racer x 24 angles + portrait column; set pieces at 4 angles; props
     sp_show = []
     for sp in sets:
         if sp["name"] in ROLLING: sel = list(range(4))
@@ -4198,7 +4905,7 @@ def write_preview(karts, kpals, portraits, sets, props):
             a = sp["angles"]; sel = [0, a//8, a//4, 3*a//8, a//2, 3*a//4]
         sp_show.append((sp, sel))
     width = SPR*25 + 8
-    rows_h = SPR*8 + 8
+    rows_h = SPR*len(karts) + 8
     y = rows_h
     layout = []; x = 0; rowh = 0
     for sp, sel in sp_show:

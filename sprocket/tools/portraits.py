@@ -446,7 +446,228 @@ _GRANNY = dict(
     ],
 )
 
+# Gutter Gus: scruffy sewer rat, notched ear, bottle-cap hat, buck teeth, sly half-lidded look
+_GUS = dict(
+    name="GUTTER GUS",
+    pal={
+        "f": (184, 168, 152),  # fur light
+        "F": (136, 120, 112),  # fur mid
+        "D": (88, 72, 72),     # fur shade, brows
+        "p": (255, 168, 184),  # ear insides, nose
+        "P": (208, 104, 128),  # pink shade
+        "c": (240, 224, 200),  # muzzle, whiskers
+        "C": (200, 176, 152),  # muzzle shade
+        "w": (255, 255, 255),  # eye whites, teeth, nose glint
+        "k": (32, 24, 40),     # pupils, mouth
+        "y": (255, 216, 80),   # bottle cap, coat button
+        "Y": (208, 152, 40),   # cap crimps
+        "r": (232, 72, 64),    # cap label
+        "o": (152, 168, 88),   # coat light
+        "O": (96, 120, 64),    # coat mid
+    },
+    rows=[
+    #    01234567890123456789012345678901
+        "................................",
+        "....ffff................ffff....",
+        "..fffffFFF...yyyyyy...fffffFFF..",
+        ".ffFppppFFF.yyyyyyyyY.fFppppFFF.",
+        ".fFpppppPFFyyyrrrryyyYFFppppp...",
+        ".fFppppPPFYyYyYyYyYyYyFpppPF....",
+        ".FFpppPPPFFDDDDDDDDDDFFFppPPF...",
+        ".FFPPPPPFFfffffffffffFFFFPPPPFF.",
+        "..FFFPPPFFfffffffffffffFFFPPFFF.",
+        "..DFFFFFFffffffffffffffFFFFFFFD.",
+        "...DDFFFfffffffffffffffFFFFFDD..",
+        "....DFFffDDDDDffffDDDDDffFFD....",
+        "....DFFffFFFFFffffFFFFFffFFD....",
+        "....DFfffwwkkwffffwwkkwffFFD....",
+        "....DFfffwwkkwffffwwkkwffFFD....",
+        "....DFFfffFFFffccffFFFfffFFD....",
+        ".....DFFfffffcppppcfffffFFD.....",
+        "..cc.DFFffffccpwpPccffffFFD.cc..",
+        "....ccDFFfccccPPPPccccfFFDcc....",
+        "......DFFfccccckkccckkfFFD......",
+        "....cccDFFckkkkkkkkkccFFDccc....",
+        "..cc....DFFcccwwCwwccFFD....cc..",
+        ".........DFFCCwwCwwcFFD.........",
+        "..........DFFFCCCCFFFD..........",
+        "...........DDFFFFFFDD...........",
+        "........ooooDFFFFFFDoooo........",
+        ".....oooooooODFFFFDOooooooo.....",
+        "...oooooooooOODFFDOOoooooooooO..",
+        "..ooOOOOOOOOOOOyyOOOOOOOOOOOOOO.",
+        ".ooOOOOOOOOOOOOyYOOOOOOOOOOOOOO.",
+        ".oOOOOOOOOOOOOOOOOOOOOOOOOOOOOO.",
+        ".OOOOOOOOOOOOOOOOOOOOOOOOOOOOOO.",
+    ],
+)
+
+# Zorblax: little green alien, glossy almond eyes, magenta-tipped antennae, silver suit collar
+_ZORBLAX = dict(
+    name="ZORBLAX",
+    pal={
+        "l": (184, 248, 104),  # skin light
+        "L": (120, 216, 64),   # skin mid, antenna stalks
+        "G": (56, 152, 56),    # skin shade
+        "d": (40, 96, 56),     # smile
+        "k": (16, 16, 40),     # eyes
+        "b": (72, 80, 160),    # eye sheen
+        "w": (255, 255, 255),  # glints
+        "m": (255, 136, 240),  # antenna tips, chest light
+        "M": (224, 48, 200),   # tip shade
+        "s": (232, 240, 248),  # collar light
+        "S": (168, 176, 200),  # collar mid
+        "g": (104, 112, 144),  # collar shade
+        "t": (72, 200, 208),   # suit light
+        "T": (40, 128, 160),   # suit mid
+    },
+    rows=[
+    #    01234567890123456789012345678901
+        "....mmm..................mmm....",
+        "...mwmmM................mwmmM...",
+        "...mmmMM................mmmMM...",
+        "....MMM..................MMM....",
+        "......LL....llllllll....LL......",
+        ".......LL.llllllllllll.LL.......",
+        "........LllllllllllllllL........",
+        "......llllllllllllllllllLL......",
+        ".....llllwwlllllllllllllLLL.....",
+        "....llllwwllllllllllllllLLLL....",
+        "...lllllllllllllllllllllLLLLL...",
+        "...llkkkkllllllllllllllkkkkLG...",
+        "...lkkwwkkkllllllllllkwwkkkkG...",
+        "...lkkwwkkkkkllllllkkkwwkkkkG...",
+        "...llkkkkkkkkkllllkkkkkkkkkLG...",
+        "....llkkkkkbbbkllkbbbkkkkkLG....",
+        ".....lllkkbbbkkllkkbbbkkLLG.....",
+        "......llllkkkkllllkkkkLLLG......",
+        ".......lllllllllllllLLLLG.......",
+        "........llllllllllllLLLG........",
+        ".........llldlllllldLLG.........",
+        "..........lllddddddLLG..........",
+        "...........LllllllLLG...........",
+        "............LLLLLLGG............",
+        ".............GGGGGG.............",
+        ".........ssssssssssssSS.........",
+        ".......ssSSSSSSSSSSSSSSgg.......",
+        "....ttttggggggggggggggggtttT....",
+        "..ttttttttttttttttttttttttttTT..",
+        ".ttTTTTTTTTTTTTmmTTTTTTTTTTTTTT.",
+        ".tTTTTTTTTTTTTTMMTTTTTTTTTTTTTT.",
+        ".TTTTTTTTTTTTTTTTTTTTTTTTTTTTTT.",
+    ],
+)
+
+# Buck Wilder: chestnut horse in a ten-gallon hat, white blaze, squint, straw, red bandana
+_BUCK = dict(
+    name="BUCK WILDER",
+    pal={
+        "h": (255, 240, 200),  # hat light
+        "H": (232, 200, 144),  # hat mid
+        "t": (184, 144, 96),   # hat shade
+        "r": (232, 64, 56),    # hat band, bandana
+        "R": (168, 32, 40),    # bandana shade
+        "c": (200, 104, 56),   # coat light
+        "C": (152, 72, 40),    # coat mid
+        "D": (96, 40, 32),     # coat shade, brows
+        "n": (64, 32, 32),     # mane
+        "w": (255, 255, 255),  # blaze
+        "W": (216, 208, 216),  # blaze shade, muzzle
+        "k": (32, 24, 32),     # eyes, nostril, mouth
+        "y": (255, 224, 104),  # straw
+        "Y": (208, 160, 56),   # straw shade
+    },
+    rows=[
+    #    01234567890123456789012345678901
+        "...........hhhh..hhhh...........",
+        "..........hhhhhhhhhhhH..........",
+        "....cc...hhhhhhHHhhhhHH...cc....",
+        "...cDDc..hhhhhhHHhhhhHH..cDDC...",
+        "...cDDc..hhhhhhhhhhhhHH..cDDC...",
+        "...cDDc..hhhhhhhhhhhHHH..cDDC...",
+        "...cDDC..rrrrrrrrrrrrRR..cDDC...",
+        "...cCCC.hhhhhhhhhhhhhhHH.cCCC...",
+        "..hhhhhhhhhhhhhhhhhhhhhhhhHHHH..",
+        ".hHHHHHHHHHHHHHHHHHHHHHHHHHHHtt.",
+        "...tttttttttttttttttttttttttt...",
+        ".....nnCCCCCCCCWWWCCCCCD........",
+        "....nnnCcDDDDccwwwccDDCD........",
+        "...nnnnCcCCCCccwwwwcCCcD........",
+        "...nnnnCcwkkkccwwwwckkcD........",
+        "...nnnnCcccccccwwwwccccD........",
+        "..nnnnnCCcccccccwwwwwccccD......",
+        "..nnnnnCCCcccccccwwwwwwcccD.....",
+        "..nnnnCCCCCcccccwwwwwwwwcccD....",
+        ".nnnnnCCCCCCcccwwwwwwwwwWWWWD...",
+        ".nnnnnCCCCCCCcwwwwwwwwwkkkWWD...",
+        ".nnnnCCCCCCCCcwwwwwwwwkkkWWWDyyy",
+        ".nnnnCCCCCCCCDDwwwwwwwwwwWyyy...",
+        ".nnnCCCCCCCCCDDkkkkkkkkYYyWWW...",
+        ".nnnCCCCCCCCCDDWWWWWWWWWWWD.....",
+        "..nnCCCCCCCCCD..DDDDDDDDDD......",
+        ".rrrrrrrrrrrrrrR................",
+        ".rrrrrrrrrrrrrrrRR..............",
+        ".cccRRrrrrrrrrRRcccccccccc......",
+        ".cccccRRrrrrRRccccccccccccccC...",
+        ".CCCCCCCRrrRCCCCCCCCCCCCCCCCCC..",
+        ".CCCCCCCCRRCCCCCCCCCCCCCCCCCCCC.",
+    ],
+)
+
+# Brrnard: snowman, coal eyes and smile, carrot nose, top hat with a red band, striped scarf
+_BRRNARD = dict(
+    name="BRRNARD",
+    pal={
+        "w": (255, 255, 255),  # snow light, scarf stripe
+        "W": (208, 232, 248),  # snow mid
+        "b": (152, 192, 232),  # snow shade
+        "k": (24, 24, 40),     # coal, hat shade
+        "K": (72, 72, 104),    # hat body
+        "g": (120, 120, 160),  # hat sheen, coal glint
+        "r": (240, 64, 56),    # hat band, scarf
+        "R": (176, 32, 48),    # scarf shade
+        "o": (255, 160, 48),   # carrot
+        "O": (224, 104, 24),   # carrot shade
+    },
+    rows=[
+    #    01234567890123456789012345678901
+        "..........gggggggggggg..........",
+        ".........gKKKKKKKKKKKKk.........",
+        ".........gKKKKKKKKKKKKk.........",
+        ".........gKKgKKKKKKKKkk.........",
+        ".........gKKgKKKKKKKKkk.........",
+        ".........gKKgKKKKKKKKkk.........",
+        ".........rrrrrrrrrrrrRR.........",
+        ".........rrrrrrrrrrrrRR.........",
+        ".....ggggggggggggggggggggKK.....",
+        ".....KKKKKKKKKKKKKKKKKKKKkk.....",
+        "........bbbbbbbbbbbbbbbb........",
+        "......wwwwwwwwwwwwwwwwWWWb......",
+        ".....wwwwwwwwwwwwwwwwwwWWWb.....",
+        "....wwwwwwgkkwwwwwwwgkkwWWWb....",
+        "...wwwwwwwkkkwwwwwwwkkkwwWWWb...",
+        "...wwwwwwwkkkwwwwwwwkkkwwWWWb...",
+        "...wwwwwwwwwwwooooooowwwwWWWb...",
+        "...wwwwwwwwwwooooooooooooooob...",
+        "...wwwwwwwwwwoooooooooOOOOOOOOO.",
+        "...wwwwwwwwwwwOOOOOOOOOwwWWWb...",
+        "...wwwwwkkwwwwwwwwwwwwkkwWWWb...",
+        "....wwwwkkwwwwwwwwwwwwkkWWWb....",
+        "....wwwwwwwkkwwkkwwkkwwwWWWb....",
+        ".....WwwwwwkkwwkkwwkkwwWWWb.....",
+        "......WWwwwwwwwwwwwwWWWWbb......",
+        "........bbWWWWWWWWWWWbbb........",
+        ".....rrwwrrwwrrwwrrwwrrwwRR.....",
+        ".....rrwwrrwwrrwwrrwwrrwwRR.....",
+        ".....RRWWRRWWRRWWRRWWRRWWRR.....",
+        "...wwwwrrrrwwwwwwwwwwwwwwWWbb...",
+        "..wwwwwWWWWwwwwwwwwwwwwwwwWWWb..",
+        ".wwwwwwrrrrwwwwwwwwwwwwwwwwWWWb.",
+    ],
+)
+
 PORTRAITS = [_BRUNO, _PIP, _HEX, _GULL, _REX, _VOLT, _CLANKS, _GRANNY]
+PORTRAITS += [_GUS, _ZORBLAX, _BUCK, _BRRNARD]
 
 def _check(p):
     rows, pal = p["rows"], p["pal"]

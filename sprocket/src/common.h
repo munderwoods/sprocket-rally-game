@@ -96,7 +96,9 @@ enum SpImg : u8 { SPI_TRAIN_LOCO, SPI_TRAIN_CAR, SPI_SNOWBALL, SPI_DRAGON, SPI_S
                   SPI_CEREAL, SPI_MILK, SPI_JUICE, SPI_SYRUP, SPI_TOASTER, SPI_MUG, SPI_ORANGE, SPI_BUTTER,
                   SPI_WAVE, SPI_CAPACITOR, SPI_CHIP, SPI_RESISTOR, SPI_HEATSINK, SPI_CRYSTAL, SPI_CERAMIC, SPI_MOTH,
                   SPI_SUN, SPI_JUPITER, SPI_SATURN, SPI_EARTH, SPI_MOON, SPI_MARS, SPI_NEPTUNE, SPI_VENUS,
-                  SPI_ASTEROID, SPI_COMET, SPI_SATELLITE, SPI_GHOST, SPI_CARRIAGE, SPI_COUNT };
+                  SPI_ASTEROID, SPI_COMET, SPI_SATELLITE, SPI_GHOST, SPI_CARRIAGE,
+                  SPI_SALOON, SPI_STORE, SPI_SHERIFF, SPI_HOTEL, SPI_LIVERY, SPI_BANK, SPI_TELEGRAPH, SPI_BARBER, SPI_UNDERTAKER, // COYOTE JUNCTION's main street (boxes)
+                  SPI_COUNT };
 
 struct Theme {
     const char* name;
@@ -255,8 +257,14 @@ struct Character {
     f32 aggression;        // 0..1: item timing, and nudging others
     f32 drift_bias;        // 0..1: how readily it drifts
     int favorite;          // the item it rolls more often
+    int home;              // k_tracks index of the track that is theirs
 };
-extern const Character k_chars[RACERS];
+// The roster is CHAR_COUNT (art.h) characters; a race takes RACERS of them.
+extern const Character k_chars[CHAR_COUNT];
+int  home_racer(const TrackDef& def);   // whose track this is, or -1 (a generated track)
+// Fills out[RACERS - nh] with the CPU characters for a race: none of the humans', the home
+// racer if there is one and no player has it, the rest drawn by seed; in roster order.
+void race_pick_rivals(u64 seed, const int* humans, int nh, int home, int* out);
 
 struct Controls {
     f32  steer = 0;            // -1 left .. 1 right
@@ -377,7 +385,8 @@ struct Race {
 };
 
 // `players` 2..4 with `chars` (one character each, the first being player_char) makes it multiplayer
-void race_init(Race& r, const TrackDef& def, int player_char, bool attract, Allocator* alloc, int players = 1, const int* chars = nullptr);
+// rivals: the CPU characters (RACERS - players of them), or null to draw them for this track
+void race_init(Race& r, const TrackDef& def, int player_char, bool attract, Allocator* alloc, int players = 1, const int* chars = nullptr, const int* rivals = nullptr);
 void race_free(Race& r);
 void setpiece_init(Race& r);
 void setpiece_tick(Race& r, f32 dt);

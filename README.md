@@ -65,7 +65,7 @@ go blue, then orange, then purple; release for a mini-turbo (purple is the long 
   baked from low-poly 3D models to 24 angles of 32×32 indexed sprites (`tools/bake_art.py`).
 - **Twelve hand-laid tracks**, each built round one idea and one big moving set piece:
   - *Sprocket Park*: a lakeside sweeper, a creek to jump, and a blimp dropping crystals.
-  - *Dune Drift*: two level crossings and a run beside the rails, racing the train.
+  - *Coyote Junction*: two level crossings and a run beside the rails, racing the train.
   - *Frost Ring*: sheet ice, a frozen lake, and a giant snowball rolling down the straight at you.
   - *Crown Keep*: over a drawbridge with no rails, round the keep, under a dragon.
   - *Gullwater Cove*: a pier across the lagoon with a gap in it, and a galleon's cannon fire.
